@@ -16,6 +16,7 @@ from aegis.cloudflare import account_zones
 from aegis.notifications import discord_alert
 from aegis.waf import inspect_request
 from aegis.upstream import upstream_status
+from aegis.incidents import list_incidents, record_incident
 
 app = FastAPI(title="AEGIS SKYSHIELD™", version="0.5.0", docs_url=None, redoc_url=None)
 detector = Detector(int(os.getenv("AEGIS_RATE_THRESHOLD", "500")))
@@ -100,7 +101,9 @@ async def observe(data: TrafficSample, x_aegis_admin: str | None = Header(defaul
     result = detector.observe(data.count)
     decision = recommend("critical" if result["requests_in_window"] > detector.threshold * 3 else result["level"], data.source)
     alert = None
-    if result["level"] != "normal":
+    incident_level = "critical" if result["requests_in_window"] > detector.threshold * 3 else result["level"]
+    if incident_level != "normal":
+        record_incident("application_traffic", incident_level, [f"requests_in_window={result['requests_in_window']}"])
         alert = await discord_alert("Application traffic anomaly", str(result))
     return {"detection": result, "mitigation": decision.__dict__, "discord": alert}
 
@@ -111,9 +114,16 @@ async def defense_sample(x_aegis_admin: str | None = Header(default=None)):
     result = host_defense.sample()
     alert = None
     if host_defense.should_alert(result):
+        record_incident("host_network", result["level"], result.get("signals", []))
         alert = await discord_alert("Host network anomaly detected", str(result))
     return {"detection": result, "discord": alert,
             "mitigation": recommend(result["level"], "local-host").__dict__}
+
+
+@app.get("/api/incidents")
+def incidents(limit: int = 100, x_aegis_admin: str | None = Header(default=None)):
+    require_admin(x_aegis_admin)
+    return list_incidents(limit)
 
 
 @app.get("/api/upstream/status")
