@@ -1,5 +1,6 @@
 """Server-side administrator sessions and persistent login throttling."""
 import hashlib, hmac, os, secrets, sqlite3, time
+from contextlib import contextmanager
 from pathlib import Path
 from passlib.hash import argon2
 import pyotp
@@ -24,8 +25,16 @@ class AdminAuth:
         db.execute('PRAGMA busy_timeout=5000')
         return db
 
+    @contextmanager
+    def _session_db(self):
+        db = self._connect()
+        try:
+            yield db
+        finally:
+            db.close()
+
     def _init_db(self):
-        with self._connect() as db:
+        with self._session_db() as db:
             db.execute('CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, csrf_hash TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)')
             db.execute('CREATE TABLE IF NOT EXISTS login_attempts (identity TEXT PRIMARY KEY, failures INTEGER NOT NULL, window_start INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0)')
         os.chmod(self.db, 0o600)
@@ -39,7 +48,7 @@ class AdminAuth:
         configured_user = os.getenv('AEGIS_ADMIN_USERNAME', '')
         password_hash = os.getenv('AEGIS_ADMIN_PASSWORD_HASH', '')
         totp_secret = os.getenv('AEGIS_ADMIN_TOTP_SECRET', '')
-        with self._connect() as db:
+        with self._session_db() as db:
             row = db.execute('SELECT failures, window_start, blocked_until FROM login_attempts WHERE identity=?', (identity,)).fetchone()
             if row and row[2] > now:
                 return None
