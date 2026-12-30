@@ -9,6 +9,7 @@ printf '\nAEGIS SKYSHIELD™ | MADE BY SKYKING™\nDefensive monitoring and loca
 command -v apt-get >/dev/null 2>&1 || { echo 'Ubuntu/Debian with apt is required.'; exit 1; }
 [[ ! -e "$APP_DIR" ]] || { echo "$APP_DIR already exists; refusing to overwrite."; exit 1; }
 echo 'Installs a continuous passive monitor and an authenticated API bound to localhost:8787.'
+echo 'Also installs (but does not enable) the TLS-required Slave heartbeat unit.'
 echo 'No public port or firewall rule is opened. No automatic firewall changes are made.'
 read -r -p 'Continue? [y/N] ' answer
 [[ "$answer" =~ ^[Yy]$ ]] || { echo 'Cancelled.'; exit 0; }
@@ -37,6 +38,7 @@ chown -R root:"$SERVICE_USER" "$APP_DIR"
 chmod -R o-rwx "$APP_DIR"
 install -m 0644 "$APP_DIR/deploy/aegis-monitor.service" /etc/systemd/system/aegis-monitor.service
 install -m 0644 "$APP_DIR/deploy/aegis-api.service" /etc/systemd/system/aegis-api.service
+install -m 0644 "$APP_DIR/deploy/aegis-slave.service" /etc/systemd/system/aegis-slave.service
 printf '#!/usr/bin/env bash\nexec %q -m aegis "$@"\n' "$APP_DIR/.venv/bin/python" > /usr/local/bin/aegis
 chmod 0755 /usr/local/bin/aegis
 systemctl daemon-reload
@@ -46,6 +48,7 @@ echo
 echo 'AEGIS services installed.'
 echo 'Monitor: sudo systemctl status aegis-monitor'
 echo 'API:     sudo systemctl status aegis-api'
+echo 'Slave:   configure AEGIS_MASTER_URL, AEGIS_NODE_ID and shared token first, then enable aegis-slave.'
 echo 'Logs:    sudo journalctl -u aegis-monitor -f'
 echo 'API health (local only): curl http://127.0.0.1:8787/health'
 echo 'Configure Discord webhook in /var/lib/aegis-skyshield/.env, then restart aegis-monitor.'
