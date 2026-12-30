@@ -1,37 +1,46 @@
-# AEGIS SKYSHIELD™ — production readiness
+# AEGIS SKYSHIELD™ — implementation and production readiness
 
-**Current release status: NOT PRODUCTION READY.** Do not advertise this build as full DDoS protection or expose its prototype API directly to the public internet.
+**Current release status: NOT PRODUCTION READY.** This repository is a defensive monitoring and integration foundation, not a full DDoS mitigation service. Do not advertise it as production DDoS protection or expose its prototype API directly to the public internet.
 
-## Work completed in this pass
-- Added inbound and outbound network bit-rate estimation from host interface byte counters. Rates become available after a baseline sample; counter resets and non-positive sample intervals are handled without inventing a spike.
-- Added configurable advisory thresholds: `AEGIS_RX_BPS_THRESHOLD` and `AEGIS_TX_BPS_THRESHOLD` (bits/second), alongside the TCP-state thresholds.
-- Detection reports its signals and estimated rates. It does not change firewall rules or claim to stop an attack.
-- Retained SYN_RECV and established-connection indicators, alert cooldown, and safe operator-review behavior.
+## Implemented in the repository
+- Continuous passive host monitoring service with systemd restart behavior, JSONL telemetry, signal handling, and Discord alert cooldown.
+- Host TCP-state indicators and inbound/outbound bit-rate estimates from interface byte counters. Rates require two samples; counter resets and invalid intervals do not create fabricated spikes.
+- Configurable advisory thresholds for SYN_RECV, established connections, inbound bit-rate, outbound bit-rate, and application-supplied aggregate traffic.
+- Local API service bound to `127.0.0.1:8787`; admin routes require a high-entropy API token. The API disables interactive docs, validates node identifiers and roles, bounds heartbeat bodies, and compares admin tokens with a constant-time comparison.
+- systemd units for monitor and API, both running as the unprivileged `aegis` account with filesystem hardening.
+- HMAC-SHA256 heartbeat signing, a 60-second timestamp window, nonce replay checks, and a persistent node registry.
+- Ghost Files™ hashing and baseline comparison utilities.
+- Read-only Cloudflare zone listing and Discord webhook alert support with mention suppression.
+- Automated unit tests and GitHub Actions test workflow.
 
-## Production blockers — required before this row can be marked complete
-1. **Upstream capacity and scrubbing:** integrate a real provider/edge DDoS scrubbing service or protected transit. Host-side code cannot stop an attack that saturates the VPS provider's uplink before packets reach the host.
+## Remaining production blockers
+1. **Upstream capacity and scrubbing:** integrate and validate a real provider/edge DDoS scrubbing service or protected transit. Host-side code cannot stop an attack that saturates the VPS provider's uplink before packets reach the host.
 2. **Layer 3/4 telemetry:** deploy a validated kernel/eBPF or provider telemetry collector with interface-aware sampling, packet/flow rates, UDP/TCP/ICMP visibility, sampling-loss reporting, and tested overhead.
-3. **Layer 7 protection:** put a maintained reverse proxy/WAF in front of HTTP services, with per-route limits, connection/time limits, bot controls, and origin isolation. Do not apply HTTP rules to Minecraft or arbitrary TCP services.
+3. **Layer 7 protection:** deploy a maintained reverse proxy/WAF in front of HTTP services, with per-route limits, connection/time limits, bot controls, and origin isolation. Do not apply HTTP rules to Minecraft or arbitrary TCP services.
 4. **Safe enforcement:** implement nftables policy generation with explicit allowlists, management-port preservation, syntax validation, atomic apply, timed rollback, audit trail, and dry-run by default. Test on disposable hosts before enabling enforcement.
-5. **Master–Slave trust:** replace the shared node secret with per-node credentials, authenticated enrollment/revocation, mutually authenticated TLS, rotation, replay-resistant durable state, and a constrained signed policy channel.
-6. **Admin security:** complete login/session lifecycle, mandatory TOTP enrollment and recovery, CSRF protection, secure cookies, rate limiting, audit logging, and secret rotation. Remove shared-header-token administration.
-7. **Operational reliability:** authenticated dashboard/API deployment, health checks, metrics, structured logs, alert delivery retries, backup/restore, upgrades, and failure-mode tests.
-8. **Validation:** load-test and attack-simulate in an authorized isolated lab; measure false positives, detection latency, mitigation latency, packet loss, CPU/RAM, and rollback behavior. Complete provider-specific integration tests and independent security review.
+5. **Master–Slave trust:** replace the shared node secret with per-node credentials, authenticated enrollment/revocation, mutually authenticated TLS, rotation, durable replay state, and a constrained signed policy channel. A complete Slave agent and policy receiver are still required.
+6. **Admin security:** implement actual administrator accounts, password lifecycle, mandatory TOTP enrollment and recovery, secure sessions/cookies, CSRF protection, rate limiting, audit logging, and credential rotation. The current API token is not a replacement for login/2FA.
+7. **Dashboard:** connect the dashboard to authenticated API sessions and implement node, event, policy, settings, and audit views. The current HTML is a static preview.
+8. **Operational reliability:** implement alert delivery retries, metrics, backup/restore, upgrade/rollback procedures, multi-node health, and failure-mode tests.
+9. **Validation:** run authorized load and attack simulations in an isolated lab; measure false positives, detection latency, mitigation latency, packet loss, CPU/RAM, and rollback behavior. Complete provider-specific integration tests and independent security review.
 
 ## Known limitations
-- Current host counters are not packet capture, flow telemetry, or upstream filtering. TCP connection enumeration can be denied or incomplete under an unprivileged service account.
+- Host counters are not packet capture, flow telemetry, or upstream filtering. TCP connection enumeration can be denied or incomplete under an unprivileged service account.
 - Traffic endpoint counters are application-provided aggregates, not proof of wire-level request rates.
 - Mitigation remains advisory; no firewall mutation is performed.
-- Cloudflare integration remains read-only, and the dashboard is a static preview.
-- The current Master–Slave heartbeat uses a shared HMAC secret and is not mutual TLS.
-- The installer currently installs the monitor service, not a complete production API/dashboard stack.
+- Cloudflare integration is read-only; no emergency action is issued.
+- Master/Slave heartbeat currently uses one shared HMAC secret. HMAC does not encrypt traffic and is not mutual TLS. The in-memory nonce cache resets when the API restarts.
+- API binds to localhost only. Public reverse-proxy/TLS configuration is intentionally not installed by the current installer.
+- The installer deploys the monitor and local API, not a finished public dashboard or production edge protection.
 
 ## Safe validation commands
 ```bash
-sudo systemctl status aegis-monitor
+sudo systemctl status aegis-monitor aegis-api
 sudo journalctl -u aegis-monitor -f
+sudo journalctl -u aegis-api -f
+curl http://127.0.0.1:8787/health
 ```
 
-**Release gate:** keep the product status as NOT PRODUCTION READY until every blocker above has an implemented feature, automated tests, and documented integration evidence.
+**Release gate:** keep the product status as NOT PRODUCTION READY until all production blockers are implemented, tested, and supported by integration evidence.
 
 **AEGIS SKYSHIELD™ — MADE BY SKYKING™**
