@@ -14,6 +14,8 @@ from aegis.defense import HostDefense
 from aegis.mitigation import recommend
 from aegis.cloudflare import account_zones
 from aegis.notifications import discord_alert
+from aegis.waf import inspect_request
+from aegis.upstream import upstream_status
 
 app = FastAPI(title="AEGIS SKYSHIELD™", version="0.5.0", docs_url=None, redoc_url=None)
 detector = Detector(int(os.getenv("AEGIS_RATE_THRESHOLD", "500")))
@@ -40,6 +42,9 @@ async def limit_request_size(request: Request, call_next):
                 return JSONResponse(status_code=413, content={"detail": "Request too large"})
         except ValueError:
             return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+    waf = inspect_request(request.url.path, request.url.query, request.headers.get("user-agent", ""))
+    if waf.blocked:
+        return JSONResponse(status_code=403, content={"detail": "Request blocked by AEGIS SKYSHIELD™ WAF", "rule_id": waf.rule_id})
     return await call_next(request)
 
 
@@ -109,6 +114,12 @@ async def defense_sample(x_aegis_admin: str | None = Header(default=None)):
         alert = await discord_alert("Host network anomaly detected", str(result))
     return {"detection": result, "discord": alert,
             "mitigation": recommend(result["level"], "local-host").__dict__}
+
+
+@app.get("/api/upstream/status")
+def upstream(x_aegis_admin: str | None = Header(default=None)):
+    require_admin(x_aegis_admin)
+    return upstream_status()
 
 
 @app.get("/api/cloudflare/zones")
