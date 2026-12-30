@@ -66,6 +66,10 @@ Authenticated endpoints:
 
 The starter WAF checks request URL metadata for a small set of high-confidence patterns. It does not inspect request bodies, replace OWASP CRS, protect non-HTTP protocols, or replace a managed edge WAF. False positives and bypasses are possible; test it against your application before public exposure. The mitigation planner validates interface, management port and allowlist inputs but always returns a non-executing plan.
 
+## ModSecurity + OWASP CRS edge WAF
+
+Deployment templates are provided in `deploy/modsecurity/aegis-main.conf` and `deploy/nginx/modsecurity-aegis.conf`. See [the deployment guide](docs/MODSECURITY-OWASP-CRS.md). This integration requires a compatible ModSecurity v3 Nginx connector and separately installed OWASP CRS. It is not automatically installed or enabled by AEGIS. The default policy is DetectionOnly; blocking must wait for application-specific false-positive review and rollback testing.
+
 ## Production limitations
 This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
 
