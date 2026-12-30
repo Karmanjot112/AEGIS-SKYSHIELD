@@ -124,15 +124,17 @@ class HostDefense:
             "inbound_packets_per_second": rx_pps,
             "network_error_delta": error_delta, "network_drop_delta": drop_delta,
         }
+        with self._lock:
+            adaptive_limits = {metric: self._adaptive_limit(metric) for metric in self.METRICS}
         raw = []
         if connection_scan_available:
             for metric in ("syn_recv", "established", "udp_sockets"):
-                if values[metric] >= self.thresholds[metric]:
+                if values[metric] >= adaptive_limits[metric]:
                     raw.append(metric)
         for metric in ("inbound_bits_per_second", "outbound_bits_per_second",
                        "inbound_packets_per_second", "network_error_delta", "network_drop_delta"):
             value = values[metric]
-            if value is not None and value >= self.thresholds[metric]:
+            if value is not None and value >= adaptive_limits[metric]:
                 raw.append(metric)
 
         confirmed = []
@@ -154,7 +156,6 @@ class HostDefense:
                     if value is not None and value >= 0:
                         self._baselines[metric].append(float(value))
             baseline_counts = {metric: len(samples) for metric, samples in self._baselines.items()}
-            adaptive_limits = {metric: self._adaptive_limit(metric) for metric in self.METRICS}
 
         signals = [f"high_{metric}" for metric in confirmed]
         level = "critical" if len(confirmed) >= 2 else "warning" if confirmed else "normal"
