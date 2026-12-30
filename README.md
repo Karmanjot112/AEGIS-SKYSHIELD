@@ -59,7 +59,7 @@ This is signed heartbeat transport only—not a remote command channel or traffi
 The API now includes a conservative Layer-7 URL screening middleware, host-side Layer 3/4 anomaly signals already exposed through the defense sampler, an upstream-provider readiness status endpoint, and a validated nftables mitigation-plan generator that never executes commands.
 
 Authenticated endpoints:
-- `GET /api/upstream/status` — reports whether an upstream provider is configured; it does not prove scrubbing is active.
+- `GET /api/incidents` — returns recent bounded local security incident history (admin token required).\n- `GET /api/upstream/status` — reports whether an upstream provider is configured; it does not prove scrubbing is active.
 - `POST /api/defense/sample` — samples local host TCP/network counters and returns advisory signals.
 - `POST /api/traffic/observe` — observes application request counters supplied by a trusted caller.
 - `GET /api/cloudflare/zones` — read-only Cloudflare zone listing.
