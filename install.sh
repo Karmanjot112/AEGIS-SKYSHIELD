@@ -44,6 +44,14 @@ chmod 0755 /usr/local/bin/aegis
 systemctl daemon-reload
 systemctl enable --now aegis-monitor.service
 systemctl enable --now aegis-api.service
+printf '\\nAdministrator security setup (password + authenticator-app 2FA).\\n'
+read -r -p 'Create the AEGIS administrator now? [Y/n] ' admin_answer
+if [[ -z "$admin_answer" || "$admin_answer" =~ ^[Yy]$ ]]; then
+  /usr/local/bin/aegis admin-bootstrap
+  systemctl restart aegis-api.service
+else
+  echo 'Admin login is not configured. Run: sudo /usr/local/bin/aegis admin-bootstrap'
+fi
 echo
 echo 'AEGIS services installed.'
 echo 'Monitor: sudo systemctl status aegis-monitor'
