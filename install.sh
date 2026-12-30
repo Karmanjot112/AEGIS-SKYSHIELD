@@ -44,16 +44,15 @@ install -m 0644 "$APP_DIR/deploy/aegis-slave.service" /etc/systemd/system/aegis-
 printf '#!/usr/bin/env bash\nexec %q -m aegis "$@"\n' "$APP_DIR/.venv/bin/python" > /usr/local/bin/aegis
 chmod 0755 /usr/local/bin/aegis
 systemctl daemon-reload
-systemctl enable --now aegis-monitor.service
-systemctl enable --now aegis-api.service
+systemctl enable aegis-monitor.service aegis-api.service
 printf '\\nAdministrator security setup (password + authenticator-app 2FA).\\n'
 read -r -p 'Create the AEGIS administrator now? [Y/n] ' admin_answer
 if [[ -z "$admin_answer" || "$admin_answer" =~ ^[Yy]$ ]]; then
   /usr/local/bin/aegis admin-bootstrap
-  systemctl restart aegis-api.service
 else
   echo 'Admin login is not configured. Run: sudo /usr/local/bin/aegis admin-bootstrap'
 fi
+systemctl start aegis-monitor.service aegis-api.service
 echo
 echo 'AEGIS services installed.'
 echo 'Monitor: sudo systemctl status aegis-monitor'
