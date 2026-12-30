@@ -1,68 +1,47 @@
-# Upstream DDoS provider integration
+# Cloudflare upstream integration
 
-**Current state: NOT CONNECTED — no provider is configured.**
+**Integration mode: read-only Cloudflare DNS/proxy diagnostics.**
 
-AEGIS SKYSHIELD™ cannot scrub traffic upstream by itself. Upstream protection
-must be delivered by a network/provider service before traffic reaches the
-origin VPS. The local agent can report integration state, but it cannot create
-provider capacity, announce routes, or redirect traffic.
+AEGIS uses the Cloudflare API to discover zones and inspect A, AAAA, and CNAME records. It reports which records Cloudflare marks as proxied and which are DNS-only. It never edits DNS, changes proxy status, changes firewall rules, or changes routing.
 
-## Current implementation
+## API token
 
-- Authenticated `GET /api/upstream/status` reports the provider selection and
-  explicit integration blockers.
-- `AEGIS_UPSTREAM_PROVIDER=none` is the truthful default.
-- Selecting a provider is not treated as proof of routing or scrubbing.
-- The status remains unconfirmed until a provider-specific integration can
-  verify both the traffic path and provider-side mitigation telemetry.
-- No DNS, BGP, firewall, or routing changes are made by this module.
+Create a Cloudflare API token scoped only to the zone(s) AEGIS should inspect. Grant these read-only permissions:
 
-## Provider selection
+- Zone: Read
+- DNS: Read
 
-Set one of the following only after obtaining the relevant service:
-
-| Value | Intended integration | Important limitation |
-|---|---|---|
-| `none` | No upstream provider | No upstream scrubbing |
-| `cloudflare` | Cloudflare-proxied HTTP(S) | Ordinary proxying protects supported web traffic, not arbitrary Minecraft TCP/UDP; Spectrum and Magic Transit are separate products |
-| `provider-managed` | Hosting/network provider's managed DDoS service | Requires that provider to expose a supported API or authenticated telemetry |
-| `custom-scrubber` | Third-party scrubbing service | Requires a documented, authenticated provider API or telemetry feed |
-
-Example environment setting:
+Do not use a Global API Key and do not grant DNS Write. Store the token in the host's protected environment file, not in Git or chat.
 
 ```dotenv
-AEGIS_UPSTREAM_PROVIDER=none
+AEGIS_UPSTREAM_PROVIDER=cloudflare
+CLOUDFLARE_API_TOKEN=your-token-stored-on-the-server
+# Optional, if you want to inspect only one zone:
+AEGIS_CLOUDFLARE_ZONE_ID=
 ```
 
-Do not put API keys in source control or in chat. Store provider credentials
-in the host's protected secret environment only after the provider and product
-are selected.
+Official documentation:
+- [Create a Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)
+- [List zones](https://developers.cloudflare.com/api/zones/methods/list/)
+- [List DNS records](https://developers.cloudflare.com/api/dns/records/methods/list/)
 
-## Required provider-specific work before activation
+## What AEGIS checks
 
-1. Confirm the product covers the required protocols and ports (web,
-   Minecraft TCP, Minecraft UDP, or other services).
-2. Implement an adapter against the provider's official API and documented
-   authentication method.
-3. Verify the protected hostname/prefix and origin configuration.
-4. Verify traffic actually traverses the provider using provider-supported
-   routing/proxy evidence.
-5. Retrieve provider-side mitigation state/events and validate their
-   authenticity, freshness, and scope.
-6. Add timeout, rate-limit, credential rotation, outage, and stale-telemetry
-   handling.
-7. Test origin bypass prevention and a documented DNS/BGP rollback plan.
+- Zone discovery and zone status.
+- A, AAAA, and CNAME DNS record names and proxy flags.
+- Counts and names of proxied versus DNS-only web records.
+- API token/scope failures, without returning the token or origin IP contents.
 
-A token being present, a DNS record existing, or a dashboard switch being
-enabled is not evidence of active scrubbing. AEGIS must continue to report
-`scrubbing_confirmed=false` until the provider adapter verifies both the
-traffic path and provider-side mitigation telemetry.
+Authenticated endpoint: `GET /api/upstream/status`. The existing `GET /api/cloudflare/zones` endpoint remains available.
+
+## Protection boundaries
+
+A proxied record indicates that Cloudflare's proxy is enabled for that DNS record. It is useful configuration evidence, but does not prove that live traffic has traversed Cloudflare or that an attack is currently being mitigated. AEGIS therefore keeps `traffic_path_verified=false`, `provider_telemetry_verified=false`, and `scrubbing_confirmed=false`.
+
+Ordinary Cloudflare proxying covers supported HTTP/HTTPS traffic. It does not proxy arbitrary Minecraft TCP/UDP ports. Minecraft and other non-HTTP services need a suitable Cloudflare product (for example, Spectrum for supported applications, or Magic Transit for routed network protection) and a separate product-specific integration and verification process.
 
 ## Current status
 
-Because no upstream provider is configured, AEGIS reports
-`state=provider_required`, `production_ready=false`, and
-`scrubbing_confirmed=false`. Local host monitoring remains separate from
-upstream bandwidth protection.
+This integration is read-only diagnostics, not automatic traffic rerouting or a guarantee of DDoS mitigation. Keep origin services restricted to trusted Cloudflare origin traffic where appropriate, but do not apply firewall changes until a tested rollback plan exists.
 
 **AEGIS SKYSHIELD™ — MADE BY SKYKING™**
