@@ -1,20 +1,21 @@
+import json
 import os
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from aegis.monitor import system_snapshot
-from aegis.nodes import heartbeat, list_nodes
+from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat
 from aegis.traffic import Detector
 from aegis.defense import HostDefense
 from aegis.mitigation import recommend
 from aegis.cloudflare import account_zones
 from aegis.notifications import discord_alert
 
-app = FastAPI(title="AEGIS SKYSHIELD™", version="0.3.0")
+app = FastAPI(title="AEGIS SKYSHIELD™", version="0.4.0")
 detector = Detector(int(os.getenv("AEGIS_RATE_THRESHOLD", "500")))
 host_defense = HostDefense()
 
 class NodeBeat(BaseModel):
-    node_id: str
+    node_id: str = Field(min_length=1, max_length=128)
     role: str = "slave"
     capabilities: list[str] = []
 
@@ -24,7 +25,7 @@ class TrafficSample(BaseModel):
 
 def require_admin(x_aegis_admin: str | None):
     expected = os.getenv("AEGIS_ADMIN_API_TOKEN", "")
-    if not expected or not x_aegis_admin or x_aegis_admin != expected:
+    if len(expected) < 32 or not x_aegis_admin or x_aegis_admin != expected:
         raise HTTPException(401, "Admin API token required")
 
 @app.get("/health")
@@ -42,10 +43,20 @@ def nodes(x_aegis_admin: str | None = Header(default=None)):
     return list_nodes()
 
 @app.post("/api/nodes/heartbeat")
-def node_heartbeat(data: NodeBeat, x_aegis_node_token: str | None = Header(default=None)):
-    expected = os.getenv("AEGIS_NODE_SHARED_TOKEN", "")
-    if not expected or x_aegis_node_token != expected:
-        raise HTTPException(401, "Node credential rejected")
+async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
+                         x_aegis_node_timestamp: str = Header(),
+                         x_aegis_node_nonce: str = Header(),
+                         x_aegis_node_signature: str = Header()):
+    body = await request.body()
+    if not verify_signed_heartbeat(x_aegis_node_id, x_aegis_node_timestamp,
+                                   x_aegis_node_nonce, body, x_aegis_node_signature):
+        raise HTTPException(401, "Node signature invalid, expired, or replayed")
+    try:
+        data = NodeBeat.model_validate_json(body)
+    except Exception:
+        raise HTTPException(400, "Invalid heartbeat body")
+    if data.node_id != x_aegis_node_id:
+        raise HTTPException(400, "Signed node ID does not match body")
     return heartbeat(data.node_id, data.role, data.capabilities)
 
 @app.post("/api/traffic/observe")
@@ -60,7 +71,6 @@ async def observe(data: TrafficSample, x_aegis_admin: str | None = Header(defaul
 
 @app.post("/api/defense/sample")
 async def defense_sample(x_aegis_admin: str | None = Header(default=None)):
-    """Take a passive host TCP/network sample; no packets are sent and no firewall rules change."""
     require_admin(x_aegis_admin)
     result = host_defense.sample()
     alert = None
