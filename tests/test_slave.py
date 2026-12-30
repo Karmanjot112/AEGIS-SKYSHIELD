@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from aegis.slave import configuration
+from aegis.slave import configuration, tls_options
 
 
 class SlaveClientTests(unittest.TestCase):
@@ -27,6 +27,15 @@ class SlaveClientTests(unittest.TestCase):
         self.assertEqual(endpoint, "https://master.example.test/api/nodes/heartbeat")
         self.assertEqual(node_id, "slave-1")
         self.assertEqual(secret, "s" * 48)
+
+    def test_client_certificate_requires_matching_key(self):
+        with patch.dict(os.environ, {"AEGIS_CLIENT_CERT": "/tmp/client.pem"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                tls_options()
+
+    def test_default_tls_verification_remains_enabled(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(tls_options(), {"verify": True})
 
 
 if __name__ == "__main__":
