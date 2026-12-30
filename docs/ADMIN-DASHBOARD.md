@@ -2,7 +2,7 @@
 
 **MADE BY SKYKING™**
 
-The dashboard at `dashboard/index.html` is a read-only browser client for the authenticated API. It uses the administrator username, password, and TOTP login flow, then sends the session cookie and CSRF token to the API. It displays host metrics, upstream readiness, registered nodes, and incidents. It does not apply firewall rules or enable provider scrubbing.
+The dashboard at `dashboard/index.html` is a read-only browser client for the authenticated API. It uses the administrator username and password login flow, then sends the session cookie and CSRF token to the API. It displays host metrics, upstream readiness, registered nodes, and incidents. It does not apply firewall rules or enable provider scrubbing.
 
 ## Requirements
 - AEGIS API running on `127.0.0.1:8787`.
@@ -37,11 +37,11 @@ location /api/ {
 
 Keep port 8787 bound to localhost; do not open it in the firewall. Validate with `sudo nginx -t` before reloading Nginx.
 
-Open `https://YOUR-HOSTNAME/aegis/`, then sign in with the administrator username, password, and current authenticator code. The browser receives a Secure/HttpOnly/SameSite=Strict cookie and keeps the CSRF token in page memory. Sign out to revoke the session.
+Open `https://YOUR-HOSTNAME/aegis/`, then sign in with the administrator username and password. The browser receives a Secure/HttpOnly/SameSite=Strict cookie and keeps the CSRF token in page memory. Sign out to revoke the session.
 
 ## Security boundaries
 - Cookie-authenticated POST endpoints require the CSRF header.
-- Sessions expire after 30 minutes; login throttling is applied after repeated failures.
+- Sessions expire after 30 minutes; login throttling is applied after repeated failures. Password-only login is used; TOTP is not enabled.
 - Keep `AEGIS_COOKIE_SECURE=true` behind HTTPS.
 - The legacy high-entropy admin API header token remains available for compatibility; do not put it in the dashboard or expose it.
 - The dashboard remains read-only. No firewall enforcement or provider-routing actions are exposed.
