@@ -13,7 +13,7 @@ from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat, enroll_n
 from aegis.traffic import Detector
 from aegis.defense import HostDefense
 from aegis.mitigation import recommend
-from aegis.cloudflare import account_zones
+from aegis.cloudflare import account_zones, cloudflare_protection_status
 from aegis.notifications import discord_alert
 from aegis.waf import inspect_request
 from aegis.upstream import upstream_status
@@ -198,9 +198,18 @@ def incidents(limit: int = 100, x_aegis_admin: str | None = Header(default=None)
 
 
 @app.get("/api/upstream/status")
-def upstream(x_aegis_admin: str | None = Header(default=None), aegis_session: str | None = Cookie(default=None)):
+async def upstream(x_aegis_admin: str | None = Header(default=None), aegis_session: str | None = Cookie(default=None)):
     require_admin(x_aegis_admin, aegis_session)
-    return upstream_status()
+    result = upstream_status()
+    if result["provider"] == "cloudflare":
+        cloudflare = await cloudflare_protection_status()
+        result["integration_mode"] = "cloudflare_read_only_dns_proxy_check"
+        result["cloudflare"] = cloudflare
+        result["integration_configured"] = cloudflare["configured"]
+        result["state"] = cloudflare["state"]
+        result["blockers"] = [] if cloudflare["configured"] and cloudflare.get("proxied_record_count", 0) else [cloudflare["note"]]
+        result["note"] = cloudflare["note"]
+    return result
 
 
 @app.get("/api/cloudflare/zones")
