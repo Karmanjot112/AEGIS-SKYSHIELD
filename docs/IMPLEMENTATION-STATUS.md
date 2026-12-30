@@ -31,7 +31,7 @@
 - Cloudflare integration is read-only; no emergency action is issued.
 - Master/Slave heartbeat currently uses one shared HMAC secret. HMAC does not encrypt traffic and is not mutual TLS. The in-memory nonce cache resets when the API restarts. The Slave client uses HTTPS certificate verification but there is no mutual TLS, per-node enrollment/revocation, or signed policy channel.
 - API binds to localhost only. Public reverse-proxy/TLS configuration is intentionally not installed by the current installer.
-- The installer deploys the monitor and local API, not a finished public dashboard or production edge protection.
+- The installer deploys the monitor and local API. Dashboard files are included in the application directory but require the separately documented same-origin Nginx setup. Production edge protection is not installed automatically.
 
 ## Safe validation commands
 ```bash
