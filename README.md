@@ -36,6 +36,24 @@ sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/
 ```
 Use a separate, trusted backup for baseline files. A baseline stored on the same host is not tamper-proof against a privileged attacker. Ghost Files™ detects changes; it does not corrupt files or damage the VPS.
 
+
+## Master/Slave heartbeat
+
+The Slave client requires a verified HTTPS Master endpoint. Configure these values in the Slave's protected `.env` file:
+```dotenv
+AEGIS_NODE_ROLE=slave
+AEGIS_NODE_ID=slave-01
+AEGIS_MASTER_URL=https://master.example.com
+AEGIS_NODE_SHARED_TOKEN=<same-secret-as-master>
+```
+The Master API remains bound to localhost by default; expose it only through a correctly configured TLS reverse proxy or private VPN tunnel. Then enable the installed unit:
+```bash
+sudo systemctl enable --now aegis-slave
+sudo systemctl status aegis-slave
+sudo journalctl -u aegis-slave -f
+```
+This is signed heartbeat transport only—not a remote command channel or traffic scrubbing gateway. The current implementation still uses a shared cluster secret rather than unique per-node credentials.
+
 ## Production limitations
 This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
 
