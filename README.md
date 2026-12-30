@@ -2,7 +2,7 @@
 **Advanced Server Defense System**  
 **MADE BY SKYKING™**
 
-AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only API, a single-administrator password + TOTP login, per-node HMAC enrollment/revocation, audit utilities, and Ghost Files™ integrity monitoring.
+AEGIS SKYSHIELD™ is a defensive DDoS and server-protection foundation for Ubuntu/Debian. It focuses on continuous network/host anomaly monitoring, traffic detection, administrator security, authenticated Master–Slave nodes, WAF integration, upstream-provider readiness, and Discord alerts.
 
 ## Install
 Review the installer first, then:
@@ -29,14 +29,8 @@ The Master API supports authenticated per-node credential enrollment and revocat
 
 The Slave client requires verified HTTPS. Optional client-certificate TLS transport is documented in [Master/Slave mTLS setup](docs/MASTER-SLAVE-MTLS.md). HMAC does not encrypt traffic, and the API does not yet bind client certificate identities to node IDs or support multi-process-safe nonce storage.
 
-## Ghost Files™
-    sudo -u aegis /usr/local/bin/aegis ghost-baseline --path /var/lib/aegis-skyshield/decoys
-    sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/decoys
-
-Use separate trusted backups for baseline files. A baseline on the same host is not tamper-proof against a privileged attacker.
-
-## Defense status
-The API includes host-side Layer 3/4 anomaly signals, conservative Layer 7 URL-metadata screening, an upstream-provider readiness endpoint, and a validated nftables mitigation-plan generator that does not execute commands. It also provides bounded incident history, read-only Cloudflare zone listing, and Discord alert support.
+## Protection scope
+The API includes host-side Layer 3/4 anomaly signals, conservative Layer 7 URL-metadata screening, an upstream-provider readiness endpoint, and a validated nftables mitigation-plan generator that does not execute commands. It also provides DDoS/traffic-specific incident records, basic CPU and memory telemetry for host-exhaustion context, and Discord alert support. A read-only Cloudflare zone endpoint remains an optional integration; it does not reroute traffic or confirm scrubbing.
 
 The starter WAF does not inspect request bodies or replace OWASP CRS. ModSecurity v3/OWASP CRS templates require separate compatible installation and validation. HTTP WAF controls do not protect Minecraft or arbitrary TCP/UDP protocols.
 
