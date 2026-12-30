@@ -6,6 +6,7 @@
 - Continuous passive host monitoring with systemd restart behavior, JSONL telemetry, signal handling, and Discord alert cooldown.
 - Host TCP-state indicators and inbound/outbound bit-rate estimates with configurable advisory thresholds; basic CPU and memory metrics remain for host-exhaustion context.
 - Authenticated `/api/detection/live` endpoint and dashboard live panel polling every 10 seconds for SYN_RECV, established TCP, UDP sockets, inbound bit/s and packet/s, with Discord alert cooldown and no automatic firewall action.
+- Rolling per-signal median/MAD baseline learning, fixed minimum thresholds, consecutive-sample anomaly confirmation, and dashboard visibility into baseline warm-up and pending signals. Only clean samples update the in-memory baseline; isolated spikes do not train it.
 - Local API bound to `127.0.0.1:8787`; legacy high-entropy admin header token remains supported.
 - Single-administrator login with Argon2 password verification, mandatory TOTP, persistent SQLite sessions, HttpOnly/SameSite cookies, CSRF checks on cookie-authenticated POST endpoints, 30-minute expiry, logout revocation, and persistent login throttling.
 - Interactive `aegis admin-bootstrap` setup and installer prompt to configure the administrator and authenticator app.
@@ -32,7 +33,7 @@
 7. **Production installation/recovery:** validate clean-host installation, supported OS matrix, encrypted off-host security-configuration backup, clean-host restore, upgrades/downgrades, rollback, reboot, disk corruption, and provider failover.
 
 ## Known limitations
-- Host counters are not packet capture, flow telemetry, or upstream filtering. TCP connection enumeration may be incomplete under an unprivileged account. Live samples are heuristic indicators, not proof of a DDoS attack; rate values warm up after the first counter sample.
+- Host counters are not packet capture, flow telemetry, or upstream filtering. TCP connection enumeration may be incomplete under an unprivileged account. Live samples are heuristic indicators, not proof of a DDoS attack; rate values warm up after the first counter sample. Learned baselines are in-memory and restart with the API process; the first clean samples use fixed thresholds. Adaptive limits only raise the threshold above its configured floor, and alerts require consecutive breaches.
 - Application traffic counters are caller-supplied aggregates, not wire-level request rates.
 - Cloudflare integration is optional and read-only; no traffic rerouting or scrubbing is confirmed.
 - Per-node HMAC authenticates but does not encrypt. Verified HTTPS/private VPN is required. mTLS is optional client transport only; API certificate identity binding is not implemented.
