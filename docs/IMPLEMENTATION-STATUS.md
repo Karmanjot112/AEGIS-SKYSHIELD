@@ -8,7 +8,7 @@
 - Configurable advisory thresholds for SYN_RECV, established connections, inbound bit-rate, outbound bit-rate, and application-supplied aggregate traffic.
 - Local API service bound to `127.0.0.1:8787`; admin routes require a high-entropy API token. The API disables interactive docs, validates node identifiers and roles, bounds heartbeat bodies, and compares admin tokens with a constant-time comparison.
 - systemd units for monitor and API, both running as the unprivileged `aegis` account with filesystem hardening.
-- HMAC-SHA256 heartbeat signing, a 60-second timestamp window, nonce replay checks, and a persistent node registry.
+- HMAC-SHA256 heartbeat signing, a 60-second timestamp window, nonce replay checks, a persistent node registry, and a Slave client that refuses non-HTTPS Master URLs. The Slave unit is installed but deliberately not enabled until node configuration is supplied.
 - Ghost Files™ hashing, baseline creation, added/removed/modified detection, verification CLI commands, and audit records.
 - Read-only Cloudflare zone listing and Discord webhook alert support with mention suppression.
 - Automated unit tests and GitHub Actions test workflow.
@@ -29,7 +29,7 @@
 - Traffic endpoint counters are application-provided aggregates, not proof of wire-level request rates.
 - Mitigation remains advisory; no firewall mutation is performed.
 - Cloudflare integration is read-only; no emergency action is issued.
-- Master/Slave heartbeat currently uses one shared HMAC secret. HMAC does not encrypt traffic and is not mutual TLS. The in-memory nonce cache resets when the API restarts.
+- Master/Slave heartbeat currently uses one shared HMAC secret. HMAC does not encrypt traffic and is not mutual TLS. The in-memory nonce cache resets when the API restarts. The Slave client uses HTTPS certificate verification but there is no mutual TLS, per-node enrollment/revocation, or signed policy channel.
 - API binds to localhost only. Public reverse-proxy/TLS configuration is intentionally not installed by the current installer.
 - The installer deploys the monitor and local API, not a finished public dashboard or production edge protection.
 
