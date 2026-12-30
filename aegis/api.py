@@ -28,7 +28,6 @@ host_defense = HostDefense()
 class AdminLogin(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=12, max_length=1024)
-    totp_code: str = Field(min_length=6, max_length=8)
 
 
 class NodeBeat(BaseModel):
@@ -68,7 +67,7 @@ def require_admin(x_aegis_admin: str | None, session_token: str | None = None,
     if len(expected) >= 32 and x_aegis_admin and hmac.compare_digest(x_aegis_admin, expected):
         return
     if not session_token:
-        raise HTTPException(401, "Administrator login and 2FA session required")
+        raise HTTPException(401, "Administrator login session required")
     auth = AdminAuth()
     if not auth.authenticate(session_token, csrf_token, require_csrf=require_csrf):
         raise HTTPException(401, "Administrator login and 2FA session required")
@@ -82,9 +81,9 @@ def health():
 @app.post("/api/auth/login")
 def admin_login(data: AdminLogin, request: Request, response: Response):
     remote = request.client.host if request.client else "unknown"
-    session = AdminAuth().login(data.username, data.password, data.totp_code, remote)
+    session = AdminAuth().login(data.username, data.password, remote)
     if not session:
-        raise HTTPException(401, "Invalid credentials, 2FA code, or login temporarily throttled")
+        raise HTTPException(401, "Invalid credentials or login temporarily throttled")
     response.set_cookie("aegis_session", session["token"], max_age=1800, httponly=True,
                         secure=os.getenv("AEGIS_COOKIE_SECURE", "true").lower() != "false",
                         samesite="strict", path="/")
