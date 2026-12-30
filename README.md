@@ -2,86 +2,74 @@
 **Advanced Server Defense System**  
 **MADE BY SKYKING™**
 
-AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only authenticated API, Master/Slave heartbeat authentication groundwork, audit utilities, and Ghost Files™ integrity monitoring.
+AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only authenticated API, signed Master/Slave heartbeats, per-node credential enrollment/revocation, audit utilities, and Ghost Files™ integrity monitoring.
 
 ## Install
 Review the installer first, then:
-```bash
-git clone https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
-cd AEGIS-SKYSHIELD
-sudo bash install.sh
-```
+    git clone https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
+    cd AEGIS-SKYSHIELD
+    sudo bash install.sh
 
 The installer creates an unprivileged `aegis` account, a protected environment file, and two systemd services:
 - `aegis-monitor` — continuous passive host monitoring.
 - `aegis-api` — authenticated API bound to `127.0.0.1:8787` only.
 
-No public port is opened and no firewall rules are changed. The dashboard remains a static preview; it is not yet a fully connected administration console. Do not expose the API directly to the internet.
+No public port is opened and no firewall rules are changed. The dashboard is read-only and uses the current API-token mechanism; it is not a completed administrator account/session console. Do not expose the API directly to the internet.
 
 ## Operations
-```bash
-sudo systemctl status aegis-monitor aegis-api
-sudo journalctl -u aegis-monitor -f
-sudo journalctl -u aegis-api -f
-curl http://127.0.0.1:8787/health
-```
+    sudo systemctl status aegis-monitor aegis-api
+    sudo journalctl -u aegis-monitor -f
+    sudo journalctl -u aegis-api -f
+    curl http://127.0.0.1:8787/health
 
 Configure optional Discord and Cloudflare credentials in `/var/lib/aegis-skyshield/.env`. Keep that file private and restart the relevant service after changes.
 
+## Master/Slave per-node enrollment
+
+The Master API supports authenticated per-node credential enrollment and revocation. See [Per-node enrollment and revocation](docs/PER-NODE-ENROLLMENT.md). Enroll each node on the Master using `POST /api/nodes/enroll`, then place the returned one-time secret in that Slave's protected `.env` as `AEGIS_NODE_SHARED_TOKEN` and set `AEGIS_NODE_ID`. The environment variable name is retained for compatibility; the secret itself is unique to that node after enrollment.
+
+The Slave client requires a verified HTTPS Master endpoint:
+    AEGIS_NODE_ROLE=slave
+    AEGIS_NODE_ID=slave-01
+    AEGIS_MASTER_URL=https://master.example.com
+    AEGIS_NODE_SHARED_TOKEN=<unique-secret-issued-for-this-node>
+
+Enable the installed unit after configuration:
+    sudo systemctl enable --now aegis-slave
+    sudo systemctl status aegis-slave
+    sudo journalctl -u aegis-slave -f
+
+The Slave client also supports optional mTLS transport; see [Master/Slave mTLS setup](docs/MASTER-SLAVE-MTLS.md). Per-node HMAC authentication does not encrypt traffic. The API does not yet bind client certificate identities to node IDs, enforce role binding, or provide multi-process-safe nonce storage.
+
 ## Ghost Files™
 Ghost Files™ hashes configured files and supports baseline comparison:
-```bash
-sudo -u aegis /usr/local/bin/aegis ghost-baseline --path /var/lib/aegis-skyshield/decoys
-sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/decoys
-```
+    sudo -u aegis /usr/local/bin/aegis ghost-baseline --path /var/lib/aegis-skyshield/decoys
+    sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/decoys
+
 Use a separate, trusted backup for baseline files. A baseline stored on the same host is not tamper-proof against a privileged attacker. Ghost Files™ detects changes; it does not corrupt files or damage the VPS.
 
-
-## Optional Master/Slave mutual TLS
-
-The Slave heartbeat client supports optional verified client-certificate TLS in addition to HMAC request signing. See [Master/Slave mTLS setup](docs/MASTER-SLAVE-MTLS.md). This is transport support only; the API does not yet authorize node identities from certificates or provide automated enrollment/revocation.
-
-## Master/Slave heartbeat
-
-The Slave client requires a verified HTTPS Master endpoint. Configure these values in the Slave's protected `.env` file:
-```dotenv
-AEGIS_NODE_ROLE=slave
-AEGIS_NODE_ID=slave-01
-AEGIS_MASTER_URL=https://master.example.com
-AEGIS_NODE_SHARED_TOKEN=<same-secret-as-master>
-```
-The Master API remains bound to localhost by default; expose it only through a correctly configured TLS reverse proxy or private VPN tunnel. Then enable the installed unit:
-```bash
-sudo systemctl enable --now aegis-slave
-sudo systemctl status aegis-slave
-sudo journalctl -u aegis-slave -f
-```
-This is signed heartbeat transport only—not a remote command channel or traffic scrubbing gateway. The current implementation still uses a shared cluster secret rather than unique per-node credentials.
-
-## DDoS defense foundation (in progress)
-
-The API now includes a conservative Layer-7 URL screening middleware, host-side Layer 3/4 anomaly signals already exposed through the defense sampler, an upstream-provider readiness status endpoint, and a validated nftables mitigation-plan generator that never executes commands.
+## Defense status
+The API includes host-side Layer 3/4 anomaly signals, conservative Layer 7 URL metadata screening, an upstream-provider readiness endpoint, and a validated nftables mitigation-plan generator that never executes commands.
 
 Authenticated endpoints:
-- `GET /api/incidents` — returns recent bounded local security incident history (admin token required).\n- `GET /api/upstream/status` — reports whether an upstream provider is configured; it does not prove scrubbing is active.
-- `POST /api/defense/sample` — samples local host TCP/network counters and returns advisory signals.
-- `POST /api/traffic/observe` — observes application request counters supplied by a trusted caller.
+- `GET /api/incidents` — recent bounded incident history.
+- `GET /api/upstream/status` — provider readiness only; not proof of active scrubbing.
+- `POST /api/defense/sample` — local host network counters and advisory signals.
+- `POST /api/traffic/observe` — aggregate traffic counters supplied by a trusted caller.
 - `GET /api/cloudflare/zones` — read-only Cloudflare zone listing.
+- `POST /api/nodes/enroll` — issue a unique node secret (shown once).
+- `POST /api/nodes/{node_id}/revoke` — revoke a node credential.
 
-The starter WAF checks request URL metadata for a small set of high-confidence patterns. It does not inspect request bodies, replace OWASP CRS, protect non-HTTP protocols, or replace a managed edge WAF. False positives and bypasses are possible; test it against your application before public exposure. The mitigation planner validates interface, management port and allowlist inputs but always returns a non-executing plan.
+The starter WAF checks URL metadata for a small set of patterns. It does not inspect request bodies, replace OWASP CRS, protect non-HTTP protocols, or replace a managed edge WAF. ModSecurity v3 + OWASP CRS deployment templates are in `deploy/`; see [the WAF deployment guide](docs/MODSECURITY-OWASP-CRS.md). They are not automatically installed or enabled.
 
-## Authenticated status dashboard
+## Local smoke test
+After the API is running locally:
+    python -m aegis.loadtest --requests 100 --concurrency 5
 
-The read-only dashboard is available at `dashboard/index.html`. See [dashboard deployment instructions](docs/ADMIN-DASHBOARD.md) for a same-origin Nginx setup. It uses the admin API token in page memory and displays host metrics, registered nodes and upstream readiness. It does not expose mitigation controls or replace a full admin account/session system.
+The tool only permits the local `/health` endpoint and is a bounded availability smoke test, not a DDoS benchmark. Do not run traffic tests against third-party or production systems without written authorization.
 
-## ModSecurity + OWASP CRS edge WAF
-
-Deployment templates are provided in `deploy/modsecurity/aegis-main.conf` and `deploy/nginx/modsecurity-aegis.conf`. See [the deployment guide](docs/MODSECURITY-OWASP-CRS.md). This integration requires a compatible ModSecurity v3 Nginx connector and separately installed OWASP CRS. It is not automatically installed or enabled by AEGIS. The default policy is DetectionOnly; blocking must wait for application-specific false-positive review and rollback testing.
-
-## Production limitations
-This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
-
-Current mitigation recommendations are advisory only. Cloudflare integration is read-only. The Master/Slave heartbeat uses a shared HMAC secret and is not mutual TLS. The API uses a high-entropy admin header token, not a completed user login/session system.
+## Production readiness
+**NOT PRODUCTION READY.** Upstream scrubbing is not connected; admin login/2FA is not integrated; firewall enforcement and timed rollback are not implemented; production WAF installation and false-positive validation remain operator tasks; provider-specific integration, load, backup/restore, and recovery tests remain outstanding. Read the [production deployment and recovery checklist](docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md) and [implementation status](docs/IMPLEMENTATION-STATUS.md).
 
 Never commit credentials, tokens, license keys, or private keys.
 
