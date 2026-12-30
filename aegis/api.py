@@ -70,7 +70,7 @@ def require_admin(x_aegis_admin: str | None, session_token: str | None = None,
         raise HTTPException(401, "Administrator login session required")
     auth = AdminAuth()
     if not auth.authenticate(session_token, csrf_token, require_csrf=require_csrf):
-        raise HTTPException(401, "Administrator login and 2FA session required")
+        raise HTTPException(401, "Administrator login session required")
 
 
 @app.get("/health")
