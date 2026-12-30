@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import signal
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -23,9 +24,26 @@ def configuration():
     return master_url + "/api/nodes/heartbeat", node_id, secret
 
 
+def tls_options():
+    """Return verified TLS options; client certificates are optional but must be paired."""
+    ca_bundle = os.getenv("AEGIS_MASTER_CA_BUNDLE", "").strip()
+    cert_file = os.getenv("AEGIS_CLIENT_CERT", "").strip()
+    key_file = os.getenv("AEGIS_CLIENT_KEY", "").strip()
+    if bool(cert_file) != bool(key_file):
+        raise RuntimeError("AEGIS_CLIENT_CERT and AEGIS_CLIENT_KEY must be configured together")
+    for label, filename in (("CA bundle", ca_bundle), ("client certificate", cert_file), ("client key", key_file)):
+        if filename and not Path(filename).is_file():
+            raise RuntimeError(f"Configured {label} file does not exist")
+    options = {"verify": ca_bundle or True}
+    if cert_file:
+        options["cert"] = (cert_file, key_file)
+    return options
+
+
 async def run():
     endpoint, node_id, secret = configuration()
     interval = max(10, int(os.getenv("AEGIS_HEARTBEAT_INTERVAL", "30")))
+    tls = tls_options()
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -36,7 +54,7 @@ async def run():
 
     print("AEGIS SKYSHIELD™ Slave heartbeat client started", flush=True)
     async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0),
-                                 follow_redirects=False, verify=True) as client:
+                                 follow_redirects=False, **tls) as client:
         while not stopping.is_set():
             body = json.dumps({
                 "node_id": node_id,
