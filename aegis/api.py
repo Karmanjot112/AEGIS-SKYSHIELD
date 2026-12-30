@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from aegis.monitor import system_snapshot
-from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat, enroll_node, revoke_node
+from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat, enroll_node, revoke_node, node_role_allowed
 from aegis.traffic import Detector
 from aegis.defense import HostDefense
 from aegis.mitigation import recommend
@@ -113,6 +113,8 @@ async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
         raise HTTPException(400, "Invalid heartbeat body")
     if data.node_id != x_aegis_node_id:
         raise HTTPException(400, "Signed node ID does not match body")
+    if not node_role_allowed(data.node_id, data.role):
+        raise HTTPException(403, "Node role does not match its enrollment")
     try:
         return heartbeat(data.node_id, data.role, data.capabilities)
     except (ValueError, RuntimeError):
