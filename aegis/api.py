@@ -191,6 +191,35 @@ async def defense_sample(x_aegis_admin: str | None = Header(default=None), aegis
             "mitigation": recommend(result["level"], "local-host").__dict__}
 
 
+@app.get("/api/detection/live")
+async def live_detection(x_aegis_admin: str | None = Header(default=None), aegis_session: str | None = Cookie(default=None)):
+    """Take one passive host-network sample for the authenticated live dashboard."""
+    require_admin(x_aegis_admin, aegis_session)
+    result = host_defense.sample()
+    alert = None
+    if host_defense.should_alert(result):
+        record_incident("host_network", result["level"], result.get("signals", []))
+        try:
+            alert = await discord_alert("Live network anomaly detected", str({
+                "level": result["level"],
+                "signals": result.get("signals", []),
+                "syn_recv": result.get("syn_recv"),
+                "established": result.get("established"),
+                "udp_sockets": result.get("udp_sockets"),
+                "inbound_bits_per_second": result.get("inbound_bits_per_second"),
+                "inbound_packets_per_second": result.get("inbound_packets_per_second"),
+            }))
+        except Exception:
+            alert = {"sent": False, "reason": "notification_delivery_failed"}
+    return {
+        "detection": result,
+        "discord": alert,
+        "sampled_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "automatic_mitigation": False,
+        "note": "Passive host telemetry only. Signals are heuristic and do not prove a DDoS attack.",
+    }
+
+
 @app.get("/api/incidents")
 def incidents(limit: int = 100, x_aegis_admin: str | None = Header(default=None), aegis_session: str | None = Cookie(default=None)):
     require_admin(x_aegis_admin, aegis_session)
