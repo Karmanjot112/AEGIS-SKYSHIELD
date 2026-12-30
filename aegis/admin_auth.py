@@ -83,7 +83,7 @@ class AdminAuth:
         if not token:
             return False
         now = int(time.time() if now is None else now)
-        with self._connect() as db:
+        with self._session_db() as db:
             row = db.execute('SELECT csrf_hash,expires,revoked FROM sessions WHERE token_hash=?', (_digest(token),)).fetchone()
             if not row or row[2] or row[1] < now:
                 return False
@@ -94,6 +94,6 @@ class AdminAuth:
     def revoke(self, token):
         if not token:
             return False
-        with self._connect() as db:
+        with self._session_db() as db:
             cur = db.execute('UPDATE sessions SET revoked=1 WHERE token_hash=? AND revoked=0', (_digest(token),))
             return cur.rowcount == 1
