@@ -1,5 +1,6 @@
 """Authenticated, localhost-first API for AEGIS SKYSHIELD™."""
 import hmac
+from datetime import datetime, timezone
 import os
 from typing import Literal
 
@@ -214,7 +215,7 @@ async def live_detection(x_aegis_admin: str | None = Header(default=None), aegis
     return {
         "detection": result,
         "discord": alert,
-        "sampled_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "sampled_at": datetime.now(timezone.utc).isoformat(),
         "automatic_mitigation": False,
         "note": "Passive host telemetry only. Signals are heuristic and do not prove a DDoS attack.",
     }
