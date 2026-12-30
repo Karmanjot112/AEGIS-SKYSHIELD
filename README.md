@@ -37,6 +37,10 @@ sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/
 Use a separate, trusted backup for baseline files. A baseline stored on the same host is not tamper-proof against a privileged attacker. Ghost Files™ detects changes; it does not corrupt files or damage the VPS.
 
 
+## Optional Master/Slave mutual TLS
+
+The Slave heartbeat client supports optional verified client-certificate TLS in addition to HMAC request signing. See [Master/Slave mTLS setup](docs/MASTER-SLAVE-MTLS.md). This is transport support only; the API does not yet authorize node identities from certificates or provide automated enrollment/revocation.
+
 ## Master/Slave heartbeat
 
 The Slave client requires a verified HTTPS Master endpoint. Configure these values in the Slave's protected `.env` file:
