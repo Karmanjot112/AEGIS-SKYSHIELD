@@ -141,7 +141,7 @@ def verify_signed_heartbeat(node_id: str, timestamp: str, nonce: str, body: byte
     now = int(time.time() if now is None else now)
     if abs(now - ts) > 60 or not nonce or len(nonce) > 128:
         return False
-    message = timestamp.encode() + b"\\n" + nonce.encode() + b"\\n" + node_id.encode() + b"\\n" + body
+    message = timestamp.encode() + b"\n" + nonce.encode() + b"\n" + node_id.encode() + b"\n" + body
     expected = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature or ""):
         return False
