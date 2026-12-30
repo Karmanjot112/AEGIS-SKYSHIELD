@@ -1,11 +1,9 @@
-"""Passive Layer 3/4 host telemetry and anomaly detection.
-
-Uses operating-system counters only. It never captures payloads or changes firewall
-rules. Thresholds are environment-configurable and must be tuned per host/provider.
-"""
+"""Passive host telemetry with rolling baselines and anomaly confirmation."""
 import os
 import socket
 import time
+from collections import deque
+from statistics import median
 from threading import Lock
 
 import psutil
@@ -19,24 +17,52 @@ def _env_int(name: str, default: int) -> int:
 
 
 class HostDefense:
+    """Advisory detector; learns clean samples and never changes firewall rules."""
+    METRICS = (
+        "syn_recv", "established", "udp_sockets", "inbound_bits_per_second",
+        "outbound_bits_per_second", "inbound_packets_per_second",
+        "network_error_delta", "network_drop_delta",
+    )
+
     def __init__(self, *, syn_threshold=None, established_threshold=None,
                  rx_bps_threshold=None, tx_bps_threshold=None,
                  rx_pps_threshold=None, udp_socket_threshold=None,
-                 error_delta_threshold=None, alert_cooldown=60):
-        self.syn_threshold = syn_threshold or _env_int("AEGIS_SYN_RECV_THRESHOLD", 80)
-        self.established_threshold = established_threshold or _env_int("AEGIS_ESTABLISHED_THRESHOLD", 2000)
-        self.rx_bps_threshold = rx_bps_threshold or _env_int("AEGIS_RX_BPS_THRESHOLD", 100_000_000)
-        self.tx_bps_threshold = tx_bps_threshold or _env_int("AEGIS_TX_BPS_THRESHOLD", 100_000_000)
-        self.rx_pps_threshold = rx_pps_threshold or _env_int("AEGIS_RX_PPS_THRESHOLD", 50_000)
-        self.udp_socket_threshold = udp_socket_threshold or _env_int("AEGIS_UDP_SOCKET_THRESHOLD", 1500)
-        self.error_delta_threshold = error_delta_threshold or _env_int("AEGIS_NET_ERROR_DELTA_THRESHOLD", 100)
-        self.alert_cooldown = alert_cooldown
+                 error_delta_threshold=None, alert_cooldown=60,
+                 baseline_samples=30, confirmation_samples=2,
+                 baseline_multiplier=4.0):
+        self.thresholds = {
+            "syn_recv": syn_threshold or _env_int("AEGIS_SYN_RECV_THRESHOLD", 80),
+            "established": established_threshold or _env_int("AEGIS_ESTABLISHED_THRESHOLD", 2000),
+            "udp_sockets": udp_socket_threshold or _env_int("AEGIS_UDP_SOCKET_THRESHOLD", 1500),
+            "inbound_bits_per_second": rx_bps_threshold or _env_int("AEGIS_RX_BPS_THRESHOLD", 100_000_000),
+            "outbound_bits_per_second": tx_bps_threshold or _env_int("AEGIS_TX_BPS_THRESHOLD", 100_000_000),
+            "inbound_packets_per_second": rx_pps_threshold or _env_int("AEGIS_RX_PPS_THRESHOLD", 50_000),
+            "network_error_delta": error_delta_threshold or _env_int("AEGIS_NET_ERROR_DELTA_THRESHOLD", 100),
+            "network_drop_delta": error_delta_threshold or _env_int("AEGIS_NET_ERROR_DELTA_THRESHOLD", 100),
+        }
+        self.alert_cooldown = max(0, alert_cooldown)
+        self.baseline_samples = max(5, int(baseline_samples))
+        self.confirmation_samples = max(1, int(confirmation_samples))
+        self.baseline_multiplier = max(2.0, float(baseline_multiplier))
+        self._baselines = {key: deque(maxlen=300) for key in self.METRICS}
+        self._streaks = {key: 0 for key in self.METRICS}
         self._last_alert = {}
         self._last_network = None
         self._lock = Lock()
 
+    def _adaptive_limit(self, metric):
+        samples = self._baselines[metric]
+        fixed = self.thresholds[metric]
+        if len(samples) < self.baseline_samples:
+            return fixed
+        center = median(samples)
+        deviations = [abs(value - center) for value in samples]
+        mad = median(deviations)
+        learned = center + max(6.0 * mad, center * (self.baseline_multiplier - 1.0), 1.0)
+        return max(fixed, int(learned))
+
     def sample(self, connections=None, net_counters=None, cpu_percent=None, now=None):
-        """Sample TCP/UDP socket metadata and interface counters; rates need two samples."""
+        """Sample socket metadata and interface counters; rate metrics need two samples."""
         if connections is None:
             try:
                 connections = psutil.net_connections(kind="inet")
@@ -54,8 +80,7 @@ class HostDefense:
         now = time.monotonic() if now is None else float(now)
 
         states = {}
-        udp_sockets = 0
-        tcp_sockets = 0
+        udp_sockets = tcp_sockets = 0
         for conn in connections:
             state = getattr(conn, "status", None) or "UNKNOWN"
             states[state] = states.get(state, 0) + 1
@@ -66,17 +91,13 @@ class HostDefense:
                 tcp_sockets += 1
         syn_recv = states.get("SYN_RECV", 0)
         established = states.get("ESTABLISHED", 0)
-        rx_bytes = int(net_counters.bytes_recv)
-        tx_bytes = int(net_counters.bytes_sent)
+        rx_bytes, tx_bytes = int(net_counters.bytes_recv), int(net_counters.bytes_sent)
         rx_packets = int(getattr(net_counters, "packets_recv", 0))
         tx_packets = int(getattr(net_counters, "packets_sent", 0))
-        rx_errors = int(getattr(net_counters, "errin", 0))
-        tx_errors = int(getattr(net_counters, "errout", 0))
-        rx_drops = int(getattr(net_counters, "dropin", 0))
-        tx_drops = int(getattr(net_counters, "dropout", 0))
+        rx_errors, tx_errors = int(getattr(net_counters, "errin", 0)), int(getattr(net_counters, "errout", 0))
+        rx_drops, tx_drops = int(getattr(net_counters, "dropin", 0)), int(getattr(net_counters, "dropout", 0))
 
-        current = (now, rx_bytes, tx_bytes, rx_packets, tx_packets,
-                   rx_errors, tx_errors, rx_drops, tx_drops)
+        current = (now, rx_bytes, tx_bytes, rx_packets, tx_packets, rx_errors, tx_errors, rx_drops, tx_drops)
         with self._lock:
             previous = self._last_network
             self._last_network = current
@@ -97,31 +118,51 @@ class HostDefense:
                 if rx_drops >= previous[7] and tx_drops >= previous[8]:
                     drop_delta = (rx_drops - previous[7]) + (tx_drops - previous[8])
 
-        reasons = []
-        if connection_scan_available and syn_recv >= self.syn_threshold:
-            reasons.append("high_syn_recv")
-        if connection_scan_available and established >= self.established_threshold:
-            reasons.append("high_established_connections")
-        if connection_scan_available and udp_sockets >= self.udp_socket_threshold:
-            reasons.append("high_udp_socket_count")
-        if rx_bps is not None and rx_bps >= self.rx_bps_threshold:
-            reasons.append("high_inbound_bit_rate")
-        if tx_bps is not None and tx_bps >= self.tx_bps_threshold:
-            reasons.append("high_outbound_bit_rate")
-        if rx_pps is not None and rx_pps >= self.rx_pps_threshold:
-            reasons.append("high_inbound_packet_rate")
-        if error_delta is not None and error_delta >= self.error_delta_threshold:
-            reasons.append("network_error_spike")
-        if drop_delta is not None and drop_delta >= self.error_delta_threshold:
-            reasons.append("network_drop_spike")
+        values = {
+            "syn_recv": syn_recv, "established": established, "udp_sockets": udp_sockets,
+            "inbound_bits_per_second": rx_bps, "outbound_bits_per_second": tx_bps,
+            "inbound_packets_per_second": rx_pps,
+            "network_error_delta": error_delta, "network_drop_delta": drop_delta,
+        }
+        raw = []
+        if connection_scan_available:
+            for metric in ("syn_recv", "established", "udp_sockets"):
+                if values[metric] >= self.thresholds[metric]:
+                    raw.append(metric)
+        for metric in ("inbound_bits_per_second", "outbound_bits_per_second",
+                       "inbound_packets_per_second", "network_error_delta", "network_drop_delta"):
+            value = values[metric]
+            if value is not None and value >= self.thresholds[metric]:
+                raw.append(metric)
 
-        level = "critical" if len(reasons) >= 2 else "warning" if reasons else "normal"
+        confirmed = []
+        pending = []
+        with self._lock:
+            for metric in self.METRICS:
+                if metric in raw:
+                    self._streaks[metric] += 1
+                    if self._streaks[metric] >= self.confirmation_samples:
+                        confirmed.append(metric)
+                    else:
+                        pending.append(metric)
+                else:
+                    self._streaks[metric] = 0
+            # Learn only samples that are below every fixed threshold. A spike cannot
+            # poison the baseline; the rolling median/MAD resists isolated outliers.
+            if not raw:
+                for metric, value in values.items():
+                    if value is not None and value >= 0:
+                        self._baselines[metric].append(float(value))
+            baseline_counts = {metric: len(samples) for metric, samples in self._baselines.items()}
+            adaptive_limits = {metric: self._adaptive_limit(metric) for metric in self.METRICS}
+
+        signals = [f"high_{metric}" for metric in confirmed]
+        level = "critical" if len(confirmed) >= 2 else "warning" if confirmed else "normal"
         return {
-            "level": level, "signals": reasons,
+            "level": level, "signals": signals, "pending_signals": [f"high_{m}" for m in pending],
             "connection_scan_available": connection_scan_available,
             "tcp_states": states, "tcp_sockets": tcp_sockets, "udp_sockets": udp_sockets,
-            "syn_recv": syn_recv, "established": established,
-            "cpu_percent": float(cpu_percent),
+            "syn_recv": syn_recv, "established": established, "cpu_percent": float(cpu_percent),
             "network_bytes_received": rx_bytes, "network_bytes_sent": tx_bytes,
             "network_packets_received": rx_packets, "network_packets_sent": tx_packets,
             "network_errors_received": rx_errors, "network_errors_sent": tx_errors,
@@ -129,7 +170,11 @@ class HostDefense:
             "inbound_bits_per_second": rx_bps, "outbound_bits_per_second": tx_bps,
             "inbound_packets_per_second": rx_pps, "outbound_packets_per_second": tx_pps,
             "network_error_delta": error_delta, "network_drop_delta": drop_delta,
-            "action": "alert_and_operator_review" if reasons else "observe",
+            "baseline": {"state": "learning" if min(baseline_counts.values(), default=0) < self.baseline_samples else "active",
+                         "samples": baseline_counts, "minimum_samples": self.baseline_samples,
+                         "adaptive_limits": adaptive_limits,
+                         "confirmation_required": self.confirmation_samples},
+            "action": "alert_and_operator_review" if confirmed else "observe",
             "firewall_changed": False,
         }
 
