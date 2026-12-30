@@ -2,7 +2,7 @@
 **Advanced Server Defense System**  
 **MADE BY SKYKING™**
 
-AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only authenticated API, Master/Slave heartbeat authentication groundwork, audit and Ghost Files™ integrity utilities.
+AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only authenticated API, Master/Slave heartbeat authentication groundwork, audit utilities, and Ghost Files™ integrity monitoring.
 
 ## Install
 Review the installer first, then:
@@ -29,7 +29,12 @@ curl http://127.0.0.1:8787/health
 Configure optional Discord and Cloudflare credentials in `/var/lib/aegis-skyshield/.env`. Keep that file private and restart the relevant service after changes.
 
 ## Ghost Files™
-Ghost Files™ provides file hashing and baseline comparison utilities. It detects additions, removals, and modifications; it does not corrupt files or damage the VPS. Baselines should be stored separately with restrictive permissions.
+Ghost Files™ hashes configured files and supports baseline comparison:
+```bash
+sudo -u aegis /usr/local/bin/aegis ghost-baseline --path /var/lib/aegis-skyshield/decoys
+sudo -u aegis /usr/local/bin/aegis ghost-verify --path /var/lib/aegis-skyshield/decoys
+```
+Use a separate, trusted backup for baseline files. A baseline stored on the same host is not tamper-proof against a privileged attacker. Ghost Files™ detects changes; it does not corrupt files or damage the VPS.
 
 ## Production limitations
 This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
