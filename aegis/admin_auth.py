@@ -3,7 +3,6 @@ import hashlib, hmac, os, secrets, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
 from passlib.hash import argon2
-import pyotp
 
 SESSION_TTL = 1800
 WINDOW = 900
@@ -46,12 +45,11 @@ class AdminAuth:
     def _identity(self, username, remote):
         return _digest((username[:128] + '|' + remote[:128]).lower())
 
-    def login(self, username, password, totp_code, remote='unknown', now=None):
+    def login(self, username, password, remote='unknown', now=None):
         now = int(time.time() if now is None else now)
         identity = self._identity(str(username), str(remote))
         configured_user = os.getenv('AEGIS_ADMIN_USERNAME', '')
         password_hash = os.getenv('AEGIS_ADMIN_PASSWORD_HASH', '')
-        totp_secret = os.getenv('AEGIS_ADMIN_TOTP_SECRET', '')
         with self._session_db() as db:
             row = db.execute('SELECT failures, window_start, blocked_until FROM login_attempts WHERE identity=?', (identity,)).fetchone()
             if row and row[2] > now:
@@ -64,11 +62,7 @@ class AdminAuth:
                 valid_password = bool(password_hash) and argon2.verify(str(password), password_hash)
             except Exception:
                 valid_password = False
-            try:
-                valid_totp = bool(totp_secret) and pyotp.TOTP(totp_secret).verify(str(totp_code), valid_window=1)
-            except Exception:
-                valid_totp = False
-            if not (valid_user and valid_password and valid_totp):
+            if not (valid_user and valid_password):
                 failures += 1
                 blocked = now + WINDOW if failures >= MAX_FAILURES else 0
                 db.execute('INSERT OR REPLACE INTO login_attempts(identity,failures,window_start,blocked_until) VALUES(?,?,?,?)', (identity, failures, window_start, blocked))
