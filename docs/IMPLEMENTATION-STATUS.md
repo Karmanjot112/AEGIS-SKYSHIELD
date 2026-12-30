@@ -4,17 +4,22 @@
 
 ## Implemented
 - Continuous passive host monitoring with systemd restart behavior, JSONL telemetry, signal handling, and Discord alert cooldown.
-- Host TCP-state indicators and inbound/outbound bit-rate estimates with configurable advisory thresholds.
+- Host TCP-state indicators and inbound/outbound bit-rate estimates with configurable advisory thresholds; basic CPU and memory metrics remain for host-exhaustion context.
 - Local API bound to `127.0.0.1:8787`; legacy high-entropy admin header token remains supported.
 - Single-administrator login with Argon2 password verification, mandatory TOTP, persistent SQLite sessions, HttpOnly/SameSite cookies, CSRF checks on cookie-authenticated POST endpoints, 30-minute expiry, logout revocation, and persistent login throttling.
 - Interactive `aegis admin-bootstrap` setup and installer prompt to configure the administrator and authenticator app.
 - Read-only dashboard updated to use administrator login and TOTP session authentication.
 - Per-node HMAC enrollment/revocation, unique one-time secrets, enrolled-role enforcement, timestamp window, and persistent nonce replay protection.
 - Slave heartbeat client requires verified HTTPS and supports optional mTLS transport.
-- Ghost Files™ integrity hashing, incident history, read-only Cloudflare zone listing, Discord alerts, and systemd service hardening.
+- DDoS/traffic-specific incident records, optional read-only Cloudflare zone listing, Discord alerts, and systemd service hardening.
 - Starter URL-metadata WAF and ModSecurity v3/OWASP CRS templates.
 - Non-executing nftables mitigation planner and bounded localhost-only health smoke test.
-- Unit and API integration tests in GitHub Actions.
+
+## Removed from the protection-focused product
+- Ghost Files™ scanner and file-integrity baselines.
+- Generic CLI host-status command; administrator bootstrap remains.
+- Unrelated host identity/disk/uptime dashboard details; CPU and memory remain as basic exhaustion indicators.
+- Decorative dashboard motion and profile-customization features (none were required by the current dashboard).
 
 ## Remaining production blockers
 1. **Upstream DDoS scrubbing:** connect and verify an actual provider/edge scrubbing service or protected transit. Host-side code cannot stop traffic that saturates the VPS provider's uplink.
@@ -23,12 +28,12 @@
 4. **Automatic firewall protection:** add explicit opt-in, management-port preservation, trusted allowlists, nftables syntax validation, atomic apply, independent timed rollback, audit, and emergency disable. Current mitigation is advisory only.
 5. **Production WAF:** install and validate a maintained reverse-proxy WAF with request-body inspection and OWASP CRS or managed equivalent. Templates are not an installed WAF.
 6. **Integration/load testing:** complete provider-specific and staging integration tests, authorized isolated lab simulations, performance/false-positive measurements, and failure-mode tests. Local health smoke test is not a DDoS benchmark.
-7. **Production installation/recovery:** validate clean-host installation, supported OS matrix, encrypted off-host backup, clean-host restore, upgrades/downgrades, rollback, reboot, disk corruption, and provider failover.
+7. **Production installation/recovery:** validate clean-host installation, supported OS matrix, encrypted off-host security-configuration backup, clean-host restore, upgrades/downgrades, rollback, reboot, disk corruption, and provider failover.
 
 ## Known limitations
 - Host counters are not packet capture, flow telemetry, or upstream filtering. TCP connection enumeration may be incomplete under an unprivileged account.
 - Application traffic counters are caller-supplied aggregates, not wire-level request rates.
-- Cloudflare integration is read-only; no traffic rerouting or scrubbing is confirmed.
+- Cloudflare integration is optional and read-only; no traffic rerouting or scrubbing is confirmed.
 - Per-node HMAC authenticates but does not encrypt. Verified HTTPS/private VPN is required. mTLS is optional client transport only; API certificate identity binding is not implemented.
 - Legacy nodes absent from `node_credentials.json` temporarily use `AEGIS_NODE_SHARED_TOKEN`; migrate all nodes before removing the fallback.
 - Firewall enforcement and rollback are not active.
