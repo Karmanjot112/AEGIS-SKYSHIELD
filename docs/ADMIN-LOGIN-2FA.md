@@ -1,6 +1,6 @@
-# Administrator login and TOTP 2FA
+# Administrator password login
 
-AEGIS SKYSHIELD™ now includes a single-administrator login flow with Argon2 password verification, mandatory TOTP, persistent server-side sessions, HttpOnly cookies, CSRF checks on cookie-authenticated POST routes, and persistent login throttling.
+AEGIS SKYSHIELD™ uses a single-administrator password login with Argon2 password hashing, persistent server-side sessions, HttpOnly cookies, CSRF checks on cookie-authenticated POST routes, and persistent login throttling. Authenticator-app/TOTP enrollment and verification are not included.
 
 ## Initial setup
 
@@ -8,7 +8,7 @@ The installer offers administrator setup after installing the services. To run i
 
     sudo /usr/local/bin/aegis admin-bootstrap
 
-Choose a username and a unique password of at least 12 characters. Add the displayed provisioning URI to an authenticator app and enter the current six-digit code to confirm setup. The password is stored as an Argon2 hash. The TOTP secret and hash are written to `/var/lib/aegis-skyshield/.env`; that file must remain `root:aegis` and mode `0640`.
+Choose a username and a unique password of at least 12 characters. The password is stored as an Argon2 hash in `/var/lib/aegis-skyshield/.env`; that file must remain `root:aegis` and mode `0640`.
 
 After setup, restart the API:
 
@@ -18,7 +18,8 @@ Use the dashboard over HTTPS. `AEGIS_COOKIE_SECURE` defaults to `true`; do not d
 
 ## Session behavior
 
-- Login requires username, password, and a valid TOTP code.
+- Login requires the administrator username and password.
+- Passwords are verified using Argon2.
 - Session token is delivered as a Secure (unless explicitly disabled for local development), HttpOnly, SameSite=Strict cookie.
 - Session lifetime is 30 minutes.
 - Cookie-authenticated POST routes require the CSRF token returned by login in `X-Aegis-CSRF`.
@@ -28,14 +29,14 @@ Use the dashboard over HTTPS. `AEGIS_COOKIE_SECURE` defaults to `true`; do not d
 
 ## API
 
-- `POST /api/auth/login` — JSON `{ "username": "...", "password": "...", "totp_code": "123456" }`.
+- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`.
 - `GET /api/auth/me` — checks the current session.
 - `POST /api/auth/logout` — requires `X-Aegis-CSRF`.
 
-Existing admin API token authentication remains for compatibility and automation. Keep the API on localhost behind a trusted HTTPS reverse proxy or private VPN. Do not expose port 8787 directly.
+Existing high-entropy admin API token authentication remains for compatibility and automation. Keep the API on localhost behind a trusted HTTPS reverse proxy or private VPN. Do not expose port 8787 directly.
 
-## Important remaining work
+## Security note
 
-This is a single-admin baseline, not a complete enterprise identity system. Multiple admin roles, recovery codes, password reset/rotation tooling, session-management UI, independent security review, and dashboard account recovery remain outstanding. Protect the authenticator device and keep encrypted offline backups of the protected environment file. If the TOTP device is lost, do not delete session or credential files blindly; use a planned recovery procedure.
+Removing TOTP reduces the login factors to a password alone. Use a unique, long password, keep HTTPS enabled, protect the environment file, and retain the login throttling and CSRF protections. This is a single-admin baseline, not a complete enterprise identity system. Multiple admin roles, recovery codes, password reset/rotation tooling, session-management UI, and independent security review remain outstanding.
 
 **AEGIS SKYSHIELD™ — MADE BY SKYKING™**
