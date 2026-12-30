@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+APP_DIR=/opt/aegis-skyshield
+STATE_DIR=/var/lib/aegis-skyshield
+SERVICE_USER=aegis
+REPO_URL=https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
+printf '\nAEGIS SKYSHIELD™ | MADE BY SKYKING™\nLinux defensive monitoring installer\n\n'
+[[ "$(id -u)" -eq 0 ]] || { echo 'Run: sudo bash install.sh'; exit 1; }
+command -v apt-get >/dev/null 2>&1 || { echo 'Ubuntu/Debian with apt is required.'; exit 1; }
+[[ ! -e "$APP_DIR" ]] || { echo "$APP_DIR already exists; refusing to overwrite."; exit 1; }
+echo 'This installs monitoring components only; firewall rules will not be changed.'
+read -r -p 'Continue? [y/N] ' answer
+[[ "$answer" =~ ^[Yy]$ ]] || { echo 'Cancelled.'; exit 0; }
+apt-get update
+apt-get install -y --no-install-recommends git python3 python3-venv python3-pip ca-certificates
+id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --home "$STATE_DIR" --create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+install -d -o root -g "$SERVICE_USER" -m 0750 "$APP_DIR"
+git clone --depth 1 "$REPO_URL" "$APP_DIR"
+python3 -m venv "$APP_DIR/.venv"
+"$APP_DIR/.venv/bin/pip" install --upgrade pip
+"$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$STATE_DIR" "$STATE_DIR/decoys"
+install -m 0640 "$APP_DIR/.env.example" "$STATE_DIR/.env"
+chown -R root:"$SERVICE_USER" "$APP_DIR"
+chmod -R o-rwx "$APP_DIR"
+printf '#!/usr/bin/env bash\nexec %q -m aegis "$@"\n' "$APP_DIR/.venv/bin/python" > /usr/local/bin/aegis
+chmod 0755 /usr/local/bin/aegis
+echo 'Installed. Configure /var/lib/aegis-skyshield/.env, then run: aegis status'
+echo 'No firewall rules or network services were changed.'
+echo 'AEGIS SKYSHIELD™ | MADE BY SKYKING™'
