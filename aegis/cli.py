@@ -6,6 +6,7 @@ from pathlib import Path
 from aegis.monitor import system_snapshot
 from aegis.ghost_files import scan_paths, write_baseline, compare_baseline
 from aegis.audit import record_event
+from aegis.admin_setup import bootstrap_admin
 
 BANNER = "AEGIS SKYSHIELD™ | MADE BY SKYKING™"
 
@@ -21,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser(prog="aegis", description=BANNER)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="Show host health snapshot")
+    sub.add_parser("admin-bootstrap", help="Create the initial administrator with TOTP 2FA")
 
     ghost = sub.add_parser("ghost-scan", help="Scan configured Ghost Files™ paths")
     ghost.add_argument("--path", action="append", default=[])
@@ -41,6 +43,9 @@ def main():
     print(BANNER)
     if args.command == "status":
         print(json.dumps(system_snapshot(), indent=2))
+        return
+    if args.command == "admin-bootstrap":
+        bootstrap_admin()
         return
 
     paths = configured_paths(args)
