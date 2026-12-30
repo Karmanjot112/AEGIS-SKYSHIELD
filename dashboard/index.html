@@ -50,6 +50,6 @@ $("disconnect").addEventListener("click",async()=>{try{if(csrfToken)await api("/
 $("refresh").addEventListener("click",refresh);
 let liveTimer=null;
 reset();
-setInterval(()=>{if(csrfToken)refresh()},10000);
+async function pollLive(){if(!csrfToken)return;try{const live=await api("/api/detection/live");const d=live.detection||{};$("live-level").textContent=String(d.level||"unknown").toUpperCase();$("live-level").className="value "+(d.level==="critical"?"error":d.level==="warning"?"":"good");$("live-syn").textContent=String(d.syn_recv??"—");$("live-established").textContent=String(d.established??"—");$("live-udp").textContent=String(d.udp_sockets??"—");$("live-rate").textContent=(d.inbound_bits_per_second==null?"warming up":d.inbound_bits_per_second.toLocaleString()+" bps")+" · "+(d.inbound_packets_per_second==null?"—":d.inbound_packets_per_second.toLocaleString()+" pps");$("live-signals").textContent=(Array.isArray(d.signals)&&d.signals.length?"Signals: "+d.signals.join(", "):"No threshold anomalies detected in this sample.")+" · "+(live.note||"Passive monitoring");$("live-sampled").textContent="Sampled "+(live.sampled_at||"just now")+" · automatic mitigation off"}catch(error){$("live-signals").textContent="Live sample unavailable: "+error.message}}setInterval(pollLive,10000);
 })();
 </script></body></html>
