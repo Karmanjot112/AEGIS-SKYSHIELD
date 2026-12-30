@@ -66,6 +66,8 @@ def require_admin(x_aegis_admin: str | None, session_token: str | None = None,
     expected = os.getenv("AEGIS_ADMIN_API_TOKEN", "")
     if len(expected) >= 32 and x_aegis_admin and hmac.compare_digest(x_aegis_admin, expected):
         return
+    if not session_token:
+        raise HTTPException(401, "Administrator login and 2FA session required")
     auth = AdminAuth()
     if not auth.authenticate(session_token, csrf_token, require_csrf=require_csrf):
         raise HTTPException(401, "Administrator login and 2FA session required")
