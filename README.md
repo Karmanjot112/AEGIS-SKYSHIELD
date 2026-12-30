@@ -5,6 +5,23 @@
 AEGIS SKYSHIELD™ is a defensive DDoS and server-protection foundation for Ubuntu/Debian. It focuses on continuous network/host anomaly monitoring, traffic detection, administrator security, authenticated Master–Slave nodes, WAF integration, upstream-provider readiness, and Discord alerts.
 
 ## Install
+
+**One-line installer (Ubuntu/Debian):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Karmanjot112/AEGIS-SKYSHIELD/main/install.sh | sudo bash
+```
+
+This downloads and runs the repository installer. It still asks for confirmation and administrator setup; it does not silently open ports or change firewall rules. For maximum trust, inspect [install.sh](install.sh) before running it.
+
+**Manual install:**
+
+```bash
+git clone https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
+cd AEGIS-SKYSHIELD
+sudo bash install.sh
+```
+
 Review the installer first, then:
     git clone https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
     cd AEGIS-SKYSHIELD
