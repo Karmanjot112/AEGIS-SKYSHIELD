@@ -1,7 +1,12 @@
-import json
+"""Authenticated, localhost-first API for AEGIS SKYSHIELD™."""
+import hmac
 import os
+from typing import Literal
+
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
 from aegis.monitor import system_snapshot
 from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat
 from aegis.traffic import Detector
@@ -10,37 +15,56 @@ from aegis.mitigation import recommend
 from aegis.cloudflare import account_zones
 from aegis.notifications import discord_alert
 
-app = FastAPI(title="AEGIS SKYSHIELD™", version="0.4.0")
+app = FastAPI(title="AEGIS SKYSHIELD™", version="0.5.0", docs_url=None, redoc_url=None)
 detector = Detector(int(os.getenv("AEGIS_RATE_THRESHOLD", "500")))
 host_defense = HostDefense()
 
+
 class NodeBeat(BaseModel):
-    node_id: str = Field(min_length=1, max_length=128)
-    role: str = "slave"
-    capabilities: list[str] = []
+    node_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
+    role: Literal["master", "slave"] = "slave"
+    capabilities: list[str] = Field(default_factory=list, max_length=32)
+
 
 class TrafficSample(BaseModel):
     count: int = Field(default=1, ge=1, le=100000)
     source: str = Field(default="aggregate", max_length=128)
 
+
+@app.middleware("http")
+async def limit_request_size(request: Request, call_next):
+    length = request.headers.get("content-length")
+    if length:
+        try:
+            if int(length) > 65536:
+                return JSONResponse(status_code=413, content={"detail": "Request too large"})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+    return await call_next(request)
+
+
 def require_admin(x_aegis_admin: str | None):
     expected = os.getenv("AEGIS_ADMIN_API_TOKEN", "")
-    if len(expected) < 32 or not x_aegis_admin or x_aegis_admin != expected:
+    if len(expected) < 32 or not x_aegis_admin or not hmac.compare_digest(x_aegis_admin, expected):
         raise HTTPException(401, "Admin API token required")
+
 
 @app.get("/health")
 def health():
     return {"status": "ok", "product": "AEGIS SKYSHIELD™", "version": app.version}
+
 
 @app.get("/api/status")
 def status(x_aegis_admin: str | None = Header(default=None)):
     require_admin(x_aegis_admin)
     return system_snapshot()
 
+
 @app.get("/api/nodes")
 def nodes(x_aegis_admin: str | None = Header(default=None)):
     require_admin(x_aegis_admin)
     return list_nodes()
+
 
 @app.post("/api/nodes/heartbeat")
 async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
@@ -48,6 +72,8 @@ async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
                          x_aegis_node_nonce: str = Header(),
                          x_aegis_node_signature: str = Header()):
     body = await request.body()
+    if len(body) > 16384:
+        raise HTTPException(413, "Heartbeat body too large")
     if not verify_signed_heartbeat(x_aegis_node_id, x_aegis_node_timestamp,
                                    x_aegis_node_nonce, body, x_aegis_node_signature):
         raise HTTPException(401, "Node signature invalid, expired, or replayed")
@@ -57,7 +83,11 @@ async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
         raise HTTPException(400, "Invalid heartbeat body")
     if data.node_id != x_aegis_node_id:
         raise HTTPException(400, "Signed node ID does not match body")
-    return heartbeat(data.node_id, data.role, data.capabilities)
+    try:
+        return heartbeat(data.node_id, data.role, data.capabilities)
+    except (ValueError, RuntimeError):
+        raise HTTPException(400, "Heartbeat could not be registered")
+
 
 @app.post("/api/traffic/observe")
 async def observe(data: TrafficSample, x_aegis_admin: str | None = Header(default=None)):
@@ -69,6 +99,7 @@ async def observe(data: TrafficSample, x_aegis_admin: str | None = Header(defaul
         alert = await discord_alert("Application traffic anomaly", str(result))
     return {"detection": result, "mitigation": decision.__dict__, "discord": alert}
 
+
 @app.post("/api/defense/sample")
 async def defense_sample(x_aegis_admin: str | None = Header(default=None)):
     require_admin(x_aegis_admin)
@@ -76,7 +107,9 @@ async def defense_sample(x_aegis_admin: str | None = Header(default=None)):
     alert = None
     if host_defense.should_alert(result):
         alert = await discord_alert("Host network anomaly detected", str(result))
-    return {"detection": result, "discord": alert, "mitigation": recommend(result["level"], "local-host").__dict__}
+    return {"detection": result, "discord": alert,
+            "mitigation": recommend(result["level"], "local-host").__dict__}
+
 
 @app.get("/api/cloudflare/zones")
 async def zones(x_aegis_admin: str | None = Header(default=None)):
