@@ -54,8 +54,8 @@
 ## Current truthful status
 - Local host monitoring, API token protection, incident history, HMAC heartbeat replay protection, and optional Slave mTLS client transport exist.
 - Per-node HMAC enrollment/revocation has been added; legacy shared-secret fallback remains until migration is complete.
-- Upstream integration is still a readiness contract, not active scrubbing.
-- Admin login/2FA is not integrated into the API/dashboard.
+- Upstream integration exposes provider selection and explicit readiness blockers, but no provider is configured and no traffic is being scrubbed.
+- Admin login/2FA is integrated into the API/dashboard; recovery codes and enterprise identity workflows remain outstanding.
 - Firewall mitigation remains non-executing; no rollback-controlled enforcement is active.
 - WAF templates are not a fully installed or validated production edge WAF.
 - The local smoke-test tool is not a DDoS benchmark and cannot establish provider capacity.
