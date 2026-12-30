@@ -4,12 +4,12 @@ APP_DIR=/opt/aegis-skyshield
 STATE_DIR=/var/lib/aegis-skyshield
 SERVICE_USER=aegis
 REPO_URL=https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
-printf '\nAEGIS SKYSHIELD™ | MADE BY SKYKING™\nContinuous defensive monitoring installer\n\n'
+printf '\nAEGIS SKYSHIELD™ | MADE BY SKYKING™\nDefensive monitoring and local API installer\n\n'
 [[ "$(id -u)" -eq 0 ]] || { echo 'Run: sudo bash install.sh'; exit 1; }
 command -v apt-get >/dev/null 2>&1 || { echo 'Ubuntu/Debian with apt is required.'; exit 1; }
 [[ ! -e "$APP_DIR" ]] || { echo "$APP_DIR already exists; refusing to overwrite."; exit 1; }
-echo 'Installs a continuous passive monitor and systemd service.'
-echo 'It does not automatically change firewall rules or provide upstream scrubbing.'
+echo 'Installs a continuous passive monitor and an authenticated API bound to localhost:8787.'
+echo 'No public port or firewall rule is opened. No automatic firewall changes are made.'
 read -r -p 'Continue? [y/N] ' answer
 [[ "$answer" =~ ^[Yy]$ ]] || { echo 'Cancelled.'; exit 0; }
 apt-get update
@@ -36,15 +36,18 @@ chmod 0640 "$STATE_DIR/.env"
 chown -R root:"$SERVICE_USER" "$APP_DIR"
 chmod -R o-rwx "$APP_DIR"
 install -m 0644 "$APP_DIR/deploy/aegis-monitor.service" /etc/systemd/system/aegis-monitor.service
+install -m 0644 "$APP_DIR/deploy/aegis-api.service" /etc/systemd/system/aegis-api.service
 printf '#!/usr/bin/env bash\nexec %q -m aegis "$@"\n' "$APP_DIR/.venv/bin/python" > /usr/local/bin/aegis
 chmod 0755 /usr/local/bin/aegis
 systemctl daemon-reload
 systemctl enable --now aegis-monitor.service
+systemctl enable --now aegis-api.service
 echo
-echo 'Continuous monitor installed and enabled.'
-echo 'Configure Discord webhook in /var/lib/aegis-skyshield/.env, then:'
-echo '  sudo systemctl restart aegis-monitor'
-echo '  sudo systemctl status aegis-monitor'
-echo '  sudo journalctl -u aegis-monitor -f'
-echo 'No firewall rules were changed. Protect the API behind TLS/VPN before network exposure.'
+echo 'AEGIS services installed.'
+echo 'Monitor: sudo systemctl status aegis-monitor'
+echo 'API:     sudo systemctl status aegis-api'
+echo 'Logs:    sudo journalctl -u aegis-monitor -f'
+echo 'API health (local only): curl http://127.0.0.1:8787/health'
+echo 'Configure Discord webhook in /var/lib/aegis-skyshield/.env, then restart aegis-monitor.'
+echo 'The API is not a finished web dashboard and must not be exposed publicly.'
 echo 'AEGIS SKYSHIELD™ | MADE BY SKYKING™'
