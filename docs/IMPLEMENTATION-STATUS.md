@@ -9,7 +9,7 @@
 - Local API service bound to `127.0.0.1:8787`; admin routes require a high-entropy API token. The API disables interactive docs, validates node identifiers and roles, bounds heartbeat bodies, and compares admin tokens with a constant-time comparison.
 - systemd units for monitor and API, both running as the unprivileged `aegis` account with filesystem hardening.
 - HMAC-SHA256 heartbeat signing, a 60-second timestamp window, nonce replay checks, and a persistent node registry.
-- Ghost Files™ hashing and baseline comparison utilities.
+- Ghost Files™ hashing, baseline creation, added/removed/modified detection, verification CLI commands, and audit records.
 - Read-only Cloudflare zone listing and Discord webhook alert support with mention suppression.
 - Automated unit tests and GitHub Actions test workflow.
 
