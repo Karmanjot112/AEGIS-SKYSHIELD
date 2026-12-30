@@ -2,24 +2,40 @@
 **Advanced Server Defense System**  
 **MADE BY SKYKING™**
 
-Public defensive monitoring project for Ubuntu/Debian. Includes safe installation, host health snapshots, Master/Slave role configuration groundwork, audit events, and Ghost Files™ integrity monitoring.
+AEGIS SKYSHIELD™ is a defensive host-monitoring and security-integration project for Ubuntu/Debian. It includes continuous passive monitoring, a localhost-only authenticated API, Master/Slave heartbeat authentication groundwork, audit and Ghost Files™ integrity utilities.
 
 ## Install
-Review first, then:
+Review the installer first, then:
 ```bash
 git clone https://github.com/Karmanjot112/AEGIS-SKYSHIELD.git
 cd AEGIS-SKYSHIELD
 sudo bash install.sh
 ```
 
-The initial installer does not modify firewall rules or expose a public dashboard. Configure `/var/lib/aegis-skyshield/.env` after installation.
+The installer creates an unprivileged `aegis` account, a protected environment file, and two systemd services:
+- `aegis-monitor` — continuous passive host monitoring.
+- `aegis-api` — authenticated API bound to `127.0.0.1:8787` only.
+
+No public port is opened and no firewall rules are changed. The dashboard remains a static preview; it is not yet a fully connected administration console. Do not expose the API directly to the internet.
+
+## Operations
+```bash
+sudo systemctl status aegis-monitor aegis-api
+sudo journalctl -u aegis-monitor -f
+sudo journalctl -u aegis-api -f
+curl http://127.0.0.1:8787/health
+```
+
+Configure optional Discord and Cloudflare credentials in `/var/lib/aegis-skyshield/.env`. Keep that file private and restart the relevant service after changes.
 
 ## Ghost Files™
-Monitors explicitly configured decoy paths, records hashes, and detects changes. It does not corrupt files or damage the VPS. Store baselines separately with restrictive permissions.
+Ghost Files™ provides file hashing and baseline comparison utilities. It detects additions, removals, and modifications; it does not corrupt files or damage the VPS. Baselines should be stored separately with restrictive permissions.
 
-## Important limitation
-Origin VPS software cannot absorb a volumetric attack that saturates the provider's upstream link. Use provider-level DDoS filtering, scrubbing, or a properly routed protected gateway. A remote Slave does not filter another host unless traffic is routed through it or upstream filtering is provided.
+## Production limitations
+This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
 
-Early development scaffold; not a complete DDoS mitigation product. Never commit credentials, tokens, license keys, or private keys.
+Current mitigation recommendations are advisory only. Cloudflare integration is read-only. The Master/Slave heartbeat uses a shared HMAC secret and is not mutual TLS. The API uses a high-entropy admin header token, not a completed user login/session system.
+
+Never commit credentials, tokens, license keys, or private keys.
 
 © 2026 SKYKING™ · ALL RIGHTS RESERVED
