@@ -21,6 +21,8 @@ git clone --depth 1 "$REPO_URL" "$APP_DIR"
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --upgrade pip
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+"$APP_DIR/.venv/bin/pip" install "$APP_DIR"
+"$APP_DIR/.venv/bin/python" -c 'import aegis; from aegis.cli import main'
 install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$STATE_DIR"
 if [[ ! -e "$STATE_DIR/.env" ]]; then
   install -m 0600 "$APP_DIR/.env.example" "$STATE_DIR/.env"
