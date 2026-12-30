@@ -55,6 +55,10 @@ def list_nodes():
             _load()
         return [dict(v) for v in _nodes.values()]
 
+def _nonce_path():
+    return _registry_path().with_name("node_nonces.json")
+
+
 def verify_signed_heartbeat(node_id: str, timestamp: str, nonce: str, body: bytes, signature: str, now=None):
     secret = os.getenv("AEGIS_NODE_SHARED_TOKEN", "")
     if len(secret) < 32:
@@ -71,12 +75,29 @@ def verify_signed_heartbeat(node_id: str, timestamp: str, nonce: str, body: byte
     if not hmac.compare_digest(expected, signature or ""):
         return False
     with _lock:
-        cutoff = now - 120
-        for key, seen in list(_nonces.items()):
-            if seen < cutoff:
-                _nonces.pop(key, None)
-        replay_key = (node_id, nonce)
-        if replay_key in _nonces:
+        path = _nonce_path()
+        try:
+            try:
+                persisted = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(persisted, dict):
+                    return False
+            except FileNotFoundError:
+                persisted = {}
+            cutoff = now - 120
+            persisted = {key: int(seen) for key, seen in persisted.items()
+                         if isinstance(seen, (int, float)) and int(seen) >= cutoff}
+            replay_key = f"{node_id}:{nonce}"
+            if replay_key in persisted:
+                return False
+            persisted[replay_key] = now
+            if len(persisted) > 10000:
+                persisted = dict(sorted(persisted.items(), key=lambda item: item[1])[-10000:])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(persisted, sort_keys=True), encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            tmp.replace(path)
+            _nonces[(node_id, nonce)] = now
+        except (OSError, ValueError, TypeError):
             return False
-        _nonces[replay_key] = now
     return True
