@@ -54,6 +54,18 @@ sudo journalctl -u aegis-slave -f
 ```
 This is signed heartbeat transport only—not a remote command channel or traffic scrubbing gateway. The current implementation still uses a shared cluster secret rather than unique per-node credentials.
 
+## DDoS defense foundation (in progress)
+
+The API now includes a conservative Layer-7 URL screening middleware, host-side Layer 3/4 anomaly signals already exposed through the defense sampler, an upstream-provider readiness status endpoint, and a validated nftables mitigation-plan generator that never executes commands.
+
+Authenticated endpoints:
+- `GET /api/upstream/status` — reports whether an upstream provider is configured; it does not prove scrubbing is active.
+- `POST /api/defense/sample` — samples local host TCP/network counters and returns advisory signals.
+- `POST /api/traffic/observe` — observes application request counters supplied by a trusted caller.
+- `GET /api/cloudflare/zones` — read-only Cloudflare zone listing.
+
+The starter WAF checks request URL metadata for a small set of high-confidence patterns. It does not inspect request bodies, replace OWASP CRS, protect non-HTTP protocols, or replace a managed edge WAF. False positives and bypasses are possible; test it against your application before public exposure. The mitigation planner validates interface, management port and allowlist inputs but always returns a non-executing plan.
+
 ## Production limitations
 This release is **not full production DDoS protection**. Host-side counters cannot absorb or block a volumetric attack that saturates the provider's upstream network. Production service requires provider/edge scrubbing, validated Layer 3/4 telemetry, an HTTP-specific WAF/reverse proxy for web traffic, safe and tested mitigation, per-node identity with mutual TLS, complete administrator login/2FA, and independent load/security testing.
 
