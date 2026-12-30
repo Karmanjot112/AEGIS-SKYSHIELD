@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from aegis.monitor import system_snapshot
-from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat
+from aegis.nodes import heartbeat, list_nodes, verify_signed_heartbeat, enroll_node, revoke_node
 from aegis.traffic import Detector
 from aegis.defense import HostDefense
 from aegis.mitigation import recommend
@@ -18,7 +18,7 @@ from aegis.waf import inspect_request
 from aegis.upstream import upstream_status
 from aegis.incidents import list_incidents, record_incident
 
-app = FastAPI(title="AEGIS SKYSHIELD™", version="0.5.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="AEGIS SKYSHIELD™", version="0.6.0", docs_url=None, redoc_url=None)
 detector = Detector(int(os.getenv("AEGIS_RATE_THRESHOLD", "500")))
 host_defense = HostDefense()
 
@@ -27,6 +27,11 @@ class NodeBeat(BaseModel):
     node_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
     role: Literal["master", "slave"] = "slave"
     capabilities: list[str] = Field(default_factory=list, max_length=32)
+
+
+class NodeEnroll(BaseModel):
+    node_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
+    role: Literal["master", "slave"] = "slave"
 
 
 class TrafficSample(BaseModel):
@@ -72,6 +77,25 @@ def nodes(x_aegis_admin: str | None = Header(default=None)):
     return list_nodes()
 
 
+@app.post("/api/nodes/enroll")
+def node_enrollment(data: NodeEnroll, x_aegis_admin: str | None = Header(default=None)):
+    require_admin(x_aegis_admin)
+    try:
+        result = enroll_node(data.node_id, data.role)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    return {"node_id": result["node_id"], "role": result["role"],
+            "node_secret": result["secret"], "warning": "Store this secret securely; it is shown only once."}
+
+
+@app.post("/api/nodes/{node_id}/revoke")
+def node_revocation(node_id: str, x_aegis_admin: str | None = Header(default=None)):
+    require_admin(x_aegis_admin)
+    if not revoke_node(node_id):
+        raise HTTPException(404, "Node is not enrolled or is already revoked")
+    return {"node_id": node_id, "status": "revoked"}
+
+
 @app.post("/api/nodes/heartbeat")
 async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
                          x_aegis_node_timestamp: str = Header(),
@@ -82,7 +106,7 @@ async def node_heartbeat(request: Request, x_aegis_node_id: str = Header(),
         raise HTTPException(413, "Heartbeat body too large")
     if not verify_signed_heartbeat(x_aegis_node_id, x_aegis_node_timestamp,
                                    x_aegis_node_nonce, body, x_aegis_node_signature):
-        raise HTTPException(401, "Node signature invalid, expired, or replayed")
+        raise HTTPException(401, "Node signature invalid, expired, revoked, or replayed")
     try:
         data = NodeBeat.model_validate_json(body)
     except Exception:
