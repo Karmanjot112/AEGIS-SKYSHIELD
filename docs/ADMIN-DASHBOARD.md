@@ -1,25 +1,21 @@
-# AEGIS SKYSHIELD™ — authenticated dashboard deployment
+# AEGIS SKYSHIELD™ — administrator dashboard deployment
 
 **MADE BY SKYKING™**
 
-The dashboard at `dashboard/index.html` is now a read-only browser client for the authenticated API. It displays host CPU, memory, disk, uptime, upstream readiness and registered nodes. It does not apply firewall rules or enable provider scrubbing.
+The dashboard at `dashboard/index.html` is a read-only browser client for the authenticated API. It uses the administrator username, password, and TOTP login flow, then sends the session cookie and CSRF token to the API. It displays host metrics, upstream readiness, registered nodes, and incidents. It does not apply firewall rules or enable provider scrubbing.
 
 ## Requirements
-
-- AEGIS API service running on `127.0.0.1:8787`.
+- AEGIS API running on `127.0.0.1:8787`.
+- Initial administrator created with `sudo /usr/local/bin/aegis admin-bootstrap`.
 - Nginx with TLS configured for the intended hostname.
-- Dashboard files readable by the Nginx worker.
-- Admin API token from `/var/lib/aegis-skyshield/.env`.
+- Dashboard files readable by Nginx.
 
 ## Example Nginx locations
 
-Merge these locations into the existing TLS server block. Keep your existing certificates, hostname, logging and other locations.
+Merge these locations into the existing TLS server block. Keep your existing certificates, hostname, logging, and other locations.
 
 ```nginx
-location = /aegis {
-    return 301 /aegis/;
-}
-
+location = /aegis { return 301 /aegis/; }
 location /aegis/ {
     alias /opt/aegis-skyshield/dashboard/;
     index index.html;
@@ -28,7 +24,6 @@ location /aegis/ {
     add_header Referrer-Policy no-referrer always;
     add_header X-Frame-Options DENY always;
 }
-
 location /api/ {
     proxy_pass http://127.0.0.1:8787;
     proxy_http_version 1.1;
@@ -40,26 +35,17 @@ location /api/ {
 }
 ```
 
-The dashboard calls same-origin `/api/status`, `/api/nodes`, and `/api/upstream/status`. Keep the API bound to localhost; do not open port 8787 in the firewall. The example does not configure trusted client IP forwarding because that depends on whether a CDN/load balancer is in front.
+Keep port 8787 bound to localhost; do not open it in the firewall. Validate with `sudo nginx -t` before reloading Nginx.
 
-Validate before reload:
+Open `https://YOUR-HOSTNAME/aegis/`, then sign in with the administrator username, password, and current authenticator code. The browser receives a Secure/HttpOnly/SameSite=Strict cookie and keeps the CSRF token in page memory. Sign out to revoke the session.
 
-```bash
-sudo nginx -t
-sudo systemctl reload nginx
-sudo systemctl status aegis-api
-```
-
-Open `https://YOUR-HOSTNAME/aegis/`. Paste the admin token into the password field and select Connect. The page keeps the token only in JavaScript memory for that page session; it is not written to localStorage or cookies. Disconnect clears it. Use a trusted device and HTTPS only.
-
-## Security and feature boundaries
-
-- The dashboard is read-only. No firewall, mitigation or provider-routing actions are exposed.
-- API access remains protected by the high-entropy `X-Aegis-Admin` header token.
-- This is not a full administrator account/session system and does not provide 2FA, user roles or CSRF/session lifecycle management.
-- The dashboard is a same-origin static page. Do not place it behind a public proxy that bypasses the API token check.
-- Do not put the token in URLs, browser bookmarks, source files, screenshots, chat messages or shell history.
-- Rotate the token by securely editing the protected environment file and restarting `aegis-api`.
-- The upstream panel explicitly reports scrubbing as unconfirmed until a provider integration and provider-side verification exist.
+## Security boundaries
+- Cookie-authenticated POST endpoints require the CSRF header.
+- Sessions expire after 30 minutes; login throttling is applied after repeated failures.
+- Keep `AEGIS_COOKIE_SECURE=true` behind HTTPS.
+- The legacy high-entropy admin API header token remains available for compatibility; do not put it in the dashboard or expose it.
+- The dashboard remains read-only. No firewall enforcement or provider-routing actions are exposed.
+- The API does not trust arbitrary forwarded client IP headers for login throttling.
+- This is a single-admin baseline. Multi-user roles, recovery codes, password reset/rotation UI, and independent security review remain outstanding.
 
 © 2026 SKYKING™ · ALL RIGHTS RESERVED
