@@ -104,6 +104,17 @@ def _secret_for(node_id: str):
     return os.getenv("AEGIS_NODE_SHARED_TOKEN", "")
 
 
+def node_role_allowed(node_id: str, role: str) -> bool:
+    """Enforce the role assigned at enrollment; legacy nodes remain transitional."""
+    try:
+        entry = _load_credentials().get(node_id)
+    except RuntimeError:
+        return False
+    if entry is None:
+        return True
+    return not entry.get("revoked") and entry.get("role") == role
+
+
 def heartbeat(node_id: str, role: str, capabilities: list[str] | None = None):
     if role not in {"master", "slave"}:
         raise ValueError("Invalid node role")
