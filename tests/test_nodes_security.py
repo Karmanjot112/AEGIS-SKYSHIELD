@@ -13,9 +13,11 @@ class NodeSecurityTests(unittest.TestCase):
         ts, nonce, node_id = "1000", "nonce-unique", "slave-a"
         msg = ts.encode() + b"\n" + nonce.encode() + b"\n" + node_id.encode() + b"\n" + body
         sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
-        with patch.dict(os.environ, {"AEGIS_NODE_SHARED_TOKEN": secret}):
-            self.assertTrue(nodes.verify_signed_heartbeat(node_id, ts, nonce, body, sig, now=1000))
-            self.assertFalse(nodes.verify_signed_heartbeat(node_id, ts, nonce, body, sig, now=1000))
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AEGIS_NODE_SHARED_TOKEN": secret, "AEGIS_STATE_DIR": tmp}):
+                self.assertTrue(nodes.verify_signed_heartbeat(node_id, ts, nonce, body, sig, now=1000))
+                nodes._nonces.clear()  # Simulate API process restart.
+                self.assertFalse(nodes.verify_signed_heartbeat(node_id, ts, nonce, body, sig, now=1000))
 
     def test_rejects_expired_signature(self):
         with patch.dict(os.environ, {"AEGIS_NODE_SHARED_TOKEN": "x" * 48}):
